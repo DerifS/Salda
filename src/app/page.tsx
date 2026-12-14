@@ -3,18 +3,50 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Sparkles, Hash, Store, ArrowRight, Zap, ShieldCheck, Users } from 'lucide-react';
+import { Sparkles, ArrowRight, ChefHat, QrCode, Delete } from 'lucide-react';
 
 export default function HomePage() {
   const router = useRouter();
   const [code, setCode] = useState('');
-  const [loadingDemo, setLoadingDemo] = useState(false);
-  const [loadingCode, setLoadingCode] = useState(false);
-  const [error, setError] = useState('');
+  const [lookupError, setLookupError] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [creatingDemo, setCreatingDemo] = useState(false);
 
-  async function handleCreateDemo() {
-    setError('');
-    setLoadingDemo(true);
+  const handleDigit = (d: string) => {
+    setLookupError('');
+    if (code.length < 4) {
+      const next = code + d;
+      setCode(next);
+    }
+  };
+
+  const handleBackspace = () => {
+    setLookupError('');
+    setCode((prev) => prev.slice(0, -1));
+  };
+
+  const handleLookup = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!code.trim()) return;
+    setSearching(true);
+    setLookupError('');
+    try {
+      const res = await fetch(`/api/bills/lookup?code=${encodeURIComponent(code.trim())}`);
+      const data = await res.json();
+      if (!res.ok || !data.billId) {
+        setLookupError(data.error || 'No encontramos esa orden abierta');
+      } else {
+        router.push(`/mesa/${data.billId}`);
+      }
+    } catch {
+      setLookupError('Error de conexión al buscar orden');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleCreateDemo = async () => {
+    setCreatingDemo(true);
     try {
       const res = await fetch('/api/bills', {
         method: 'POST',
@@ -22,138 +54,171 @@ export default function HomePage() {
         body: JSON.stringify({ isDemo: true }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo crear la demo');
-      router.push(`/b/${data.bill.id}`);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error inesperado');
-      setLoadingDemo(false);
+      if (res.ok && data.bill?.id) {
+        router.push(`/mesa/${data.bill.id}`);
+      } else {
+        alert(data.error || 'No se pudo crear la demo');
+      }
+    } catch {
+      alert('Error de conexión');
+    } finally {
+      setCreatingDemo(false);
     }
-  }
-
-  async function handleLookupCode(e: React.FormEvent) {
-    e.preventDefault();
-    const clean = code.trim();
-    if (!clean) return;
-    setError('');
-    setLoadingCode(true);
-    try {
-      const res = await fetch(`/api/bills/lookup?code=${encodeURIComponent(clean)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Cuenta no encontrada');
-      router.push(`/b/${data.billId}`);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Código inválido');
-      setLoadingCode(false);
-    }
-  }
+  };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-gradient-to-b from-emerald-950 via-slate-900 to-slate-950 text-white">
-      <header className="max-w-5xl w-full mx-auto px-5 py-6 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-emerald-500 flex items-center justify-center font-black text-slate-950 text-lg shadow-lg shadow-emerald-500/20">
-            S
+    <main className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Header */}
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 font-bold text-white shadow-sm">
+              S
+            </div>
+            <div>
+              <span className="text-lg font-extrabold tracking-tight text-slate-900">Salda</span>
+              <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                0% comisión · CoDi
+              </span>
+            </div>
           </div>
-          <span className="text-xl font-bold tracking-tight">Salda</span>
+
+          <Link
+            href="/mesero"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+          >
+            <ChefHat className="h-4 w-4 text-emerald-600" />
+            Panel Mesero
+          </Link>
         </div>
-        <Link
-          href="/pos"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-medium transition"
-        >
-          <Store className="w-4 h-4 text-emerald-400" />
-          Modo Mesero / POS
-        </Link>
       </header>
 
-      <main className="max-w-xl w-full mx-auto px-5 py-8 space-y-8">
-        <div className="text-center space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium">
-            <Zap className="w-3.5 h-3.5" />
-            Pagos CoDi en tiempo real · 0% comisiones bancarias
-          </span>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-            Divide la cuenta en segundos, <span className="text-emerald-400">sin calculadora.</span>
+      <div className="mx-auto max-w-5xl px-4 py-8 md:py-12">
+        {/* Hero */}
+        <div className="mx-auto max-w-2xl text-center">
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+            Divide la cuenta y paga tu parte al instante con{' '}
+            <span className="text-emerald-600">CoDi</span>
           </h1>
-          <p className="text-slate-300 text-base sm:text-lg">
-            Cada persona elige lo que consumió y paga directo desde su banco con CoDi QR o notificación a su celular.
+          <p className="mt-3 text-base text-slate-600">
+            Sin esperar al mesero con la terminal, sin mandar capturas por WhatsApp y con{' '}
+            <strong className="text-slate-800">$0.00 de comisión</strong> directo al comercio.
           </p>
         </div>
 
-        {error && (
-          <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-sm text-center">
-            {error}
-          </div>
-        )}
+        {/* Grid principal */}
+        <div className="mt-8 grid gap-6 md:grid-cols-2">
+          {/* Tarjeta 1: Teclado de Taquería / Orden rápida */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-emerald-700">
+              <QrCode className="h-4 w-4" />
+              Soy comensal · Modo barra
+            </div>
+            <h2 className="mt-1 text-xl font-bold text-slate-900">Ingresa tu número de orden</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Si el taquero o mesero te dio un código de 3 dígitos, escríbelo aquí:
+            </p>
 
-        {/* Tarjeta Demo Instantánea */}
-        <div className="p-6 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="font-bold text-lg text-white flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-emerald-400" />
-                Demo Interactiva ($0.01 MXN)
-              </h2>
-              <p className="text-sm text-slate-400 mt-1">
-                Abre una cuenta de prueba lista para dividir platillos y probar un cobro real con CoDi.
+            <form onSubmit={handleLookup} className="mt-4">
+              <div className="flex h-14 items-center justify-center rounded-xl border-2 border-slate-200 bg-slate-50 text-3xl font-extrabold tracking-[0.35em] text-slate-900">
+                {code || <span className="text-base font-medium tracking-normal text-slate-400">Ej. 427</span>}
+              </div>
+
+              {lookupError && (
+                <p className="mt-2 text-center text-sm font-medium text-rose-600">{lookupError}</p>
+              )}
+
+              {/* Teclado numérico gigante para celular */}
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onClick={() => handleDigit(digit)}
+                    className="h-12 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-800 transition active:scale-95 hover:bg-slate-50"
+                  >
+                    {digit}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleBackspace}
+                  className="flex h-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition active:scale-95 hover:bg-slate-100"
+                  aria-label="Borrar"
+                >
+                  <Delete className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDigit('0')}
+                  className="h-12 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-800 transition active:scale-95 hover:bg-slate-50"
+                >
+                  0
+                </button>
+                <button
+                  type="submit"
+                  disabled={!code || searching}
+                  className="flex h-12 items-center justify-center gap-1 rounded-xl bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40"
+                >
+                  {searching ? '...' : 'Entrar'}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Tarjeta 2: Demo instantánea + Acceso a Mesas */}
+          <div className="flex flex-col gap-6">
+            <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-600 to-teal-700 p-6 text-white shadow-sm">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
+                <Sparkles className="h-3.5 w-3.5" />
+                Prueba inmediata (Jurado y Demo)
+              </div>
+              <h2 className="mt-3 text-xl font-bold">Probar una cuenta de ejemplo</h2>
+              <p className="mt-1.5 text-sm text-emerald-50">
+                Abre al instante una mesa precargada con montos de prueba reales ($0.01 a $0.03 MXN)
+                para probar el flujo completo con CoDi en segundos.
               </p>
-            </div>
-          </div>
-          <button
-            onClick={handleCreateDemo}
-            disabled={loadingDemo}
-            className="w-full py-3.5 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-base flex items-center justify-center gap-2 transition cursor-pointer shadow-lg shadow-emerald-500/20"
-          >
-            {loadingDemo ? 'Creando mesa demo...' : 'Abrir cuenta demo ahora'}
-            <ArrowRight className="w-5 h-5" />
-          </button>
-        </div>
+              <button
+                onClick={handleCreateDemo}
+                disabled={creatingDemo}
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-emerald-700 shadow-sm transition hover:bg-emerald-50 disabled:opacity-60"
+              >
+                {creatingDemo ? 'Creando mesa demo...' : 'Crear mesa demo ahora'}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </section>
 
-        {/* Buscar por código de 3 dígitos */}
-        <form
-          onSubmit={handleLookupCode}
-          className="p-6 rounded-2xl bg-white/5 border border-white/10 space-y-4"
-        >
-          <label className="block text-sm font-medium text-slate-200">
-            ¿Te dieron un código de cuenta en caja o mesa?
-          </label>
-          <div className="flex gap-2.5">
-            <div className="relative flex-1">
-              <Hash className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={4}
-                placeholder="Ej. 427"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-900/90 border border-white/15 text-white placeholder:text-slate-500 font-mono text-lg tracking-widest focus:outline-none focus:border-emerald-400"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loadingCode || code.length < 3}
-              className="px-6 py-3 rounded-xl bg-white text-slate-950 font-bold hover:bg-slate-200 disabled:opacity-40 transition cursor-pointer"
-            >
-              {loadingCode ? 'Buscando...' : 'Entrar'}
-            </button>
-          </div>
-        </form>
-
-        <div className="grid grid-cols-2 gap-3 text-xs text-slate-400">
-          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center gap-2.5">
-            <Users className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Sincronización en vivo entre todos los celulares</span>
-          </div>
-          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Bloqueo automático para evitar pagos duplicados</span>
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-base font-bold text-slate-900">
+                Simulador de QRs fijos por mesa
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                En el restaurante cada mesa tiene pegado uno de estos enlaces permanentes:
+              </p>
+              <div className="mt-3 grid grid-cols-4 gap-2">
+                {['1', '2', '3', '4'].map((n) => (
+                  <Link
+                    key={n}
+                    href={`/m/${n}`}
+                    className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-center transition hover:border-emerald-400 hover:bg-emerald-50"
+                  >
+                    <span className="text-[11px] font-medium text-slate-500">Mesa</span>
+                    <span className="text-lg font-extrabold text-slate-900">{n}</span>
+                  </Link>
+                ))}
+              </div>
+              <Link
+                href="/mesero"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+              >
+                <ChefHat className="h-4 w-4" />
+                Ir al Panel de Mesero / Abrir Mesa (PIN: 1234)
+              </Link>
+            </section>
           </div>
         </div>
-      </main>
-
-      <footer className="text-center text-xs text-slate-500 py-5">
-        Salda · Powered by CoDi &amp; Pey
-      </footer>
-    </div>
+      </div>
+    </main>
   );
 }
