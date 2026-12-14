@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     // 1. Obtener cuenta y validar negocio
     const { data: bill, error: billErr } = await supabase
       .from('bills')
-      .select('*, venues(name, staff_pin)')
+      .select('*, venues(name, staff_pin, pey_bank_account_id, pey_bank_status)')
       .eq('id', billId)
       .single();
 
@@ -42,7 +42,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Cuenta no disponible' }, { status: 404 });
     }
 
-    const venueData = bill.venues as unknown as { name: string; staff_pin: string };
+    const venueData = bill.venues as unknown as {
+      name: string;
+      staff_pin: string;
+      pey_bank_account_id: string | null;
+      pey_bank_status: string | null;
+    };
 
     // 2. Si es pago en efectivo, validar PIN del mesero
     if (method === 'CASH') {
@@ -247,6 +252,9 @@ export async function POST(req: NextRequest) {
     const amountMxn = totalCents / 100;
     const concept = `${venueData.name} - ${bill.title}`;
     const metadata = { paymentId: payment.id, billId: bill.id };
+
+    const bankAccountId =
+      venueData.pey_bank_status === 'ACTIVE' ? venueData.pey_bank_account_id : null;
 
     try {
       if (method === 'CODI_QR') {

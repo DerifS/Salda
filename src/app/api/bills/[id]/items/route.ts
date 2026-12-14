@@ -20,12 +20,12 @@ export async function POST(
       return NextResponse.json({ error: 'Cuenta cerrada o no encontrada' }, { status: 404 });
     }
 
-    // ACCIÓN 1: Dividir un platillo al centro entre N partes (ej. Guacamole ÷ 3)
+    // ACCIÓN 1: Dividir (o re-dividir / deshacer división)
     if (body.action === 'split') {
       const { itemId, parts }: { itemId: string; parts: number } = body;
       const safeParts = Math.floor(parts);
-      if (!itemId || safeParts < 2 || safeParts > 12) {
-        return NextResponse.json({ error: 'Divide entre 2 y 12 partes' }, { status: 400 });
+      if (!itemId || safeParts < 1 || safeParts > 20) {
+        return NextResponse.json({ error: 'Elige entre 1 y 20 partes' }, { status: 400 });
       }
 
       const { data: item } = await supabase
@@ -37,25 +37,83 @@ export async function POST(
         .single();
 
       if (!item) {
-        return NextResponse.json({ error: 'El platillo ya no está disponible para dividir' }, { status: 409 });
+        return NextResponse.json(
+          { error: 'El platillo ya no está disponible para dividir' },
+          { status: 409 }
+        );
       }
 
-      if (item.amount_cents < safeParts) {
+      // Revisar si ya pertenece a una división previa donde TODAS las partes siguen disponibles
+      let totalToSplit = item.amount_cents;
+      let canRejoinWholeDish = false;
+      let groupIdsToDelete: string[] = [];
+
+      if (item.split_group_id) {
+        const { data: siblings } = await supabase
+          .from('bill_items')
+          .select('*')
+          .eq('bill_id', billId)
+          .eq('split_group_id', item.split_group_id);
+
+        if (siblings && siblings.length > 0) {
+          const allAvailable = siblings.every((s) => s.status === 'AVAILABLE');
+          if (allAvailable) {
+            canRejoinWholeDish = true;
+            totalToSplit = siblings.reduce((sum, s) => sum + s.amount_cents, 0);
+            groupIdsToDelete = siblings.filter((s) => s.id !== item.id).map((s) => s.id);
+          }
+        }
+      }
+
+      if (safeParts === 1) {
+        if (!item.split_group_id || !canRejoinWholeDish) {
+          return NextResponse.json(
+            { error: 'Ya se pagó o reservó una parte, no se puede juntar todo el platillo' },
+            { status: 409 }
+          );
+        }
+        if (groupIdsToDelete.length > 0) {
+          await supabase.from('bill_items').delete().in('id', groupIdsToDelete);
+        }
+        await supabase
+          .from('bill_items')
+          .update({
+            amount_cents: totalToSplit,
+            split_label: null,
+            split_group_id: null,
+          })
+          .eq('id', item.id);
+
+        return NextResponse.json({ ok: true });
+      }
+
+      if (totalToSplit < safeParts) {
         return NextResponse.json(
           { error: 'El monto en centavos es muy pequeño para dividirlo en tantas partes' },
           { status: 400 }
         );
       }
 
-      const base = Math.floor(item.amount_cents / safeParts);
-      const remainder = item.amount_cents % safeParts;
+      // Si podemos reagrupar el platillo completo, borramos las fracciones viejas primero
+      if (canRejoinWholeDish && groupIdsToDelete.length > 0) {
+        await supabase.from('bill_items').delete().in('id', groupIdsToDelete);
+      }
 
-      // Actualizamos el registro original con la primera fracción (solo si sigue AVAILABLE)
+      const newGroupId = crypto.randomUUID();
+      const label =
+        !canRejoinWholeDish && item.split_label
+          ? `${item.split_label} ÷ ${safeParts}`
+          : `1/${safeParts}`;
+
+      const base = Math.floor(totalToSplit / safeParts);
+      const remainder = totalToSplit % safeParts;
+
       const { data: updated, error: updErr } = await supabase
         .from('bill_items')
         .update({
           amount_cents: base + (remainder > 0 ? 1 : 0),
-          split_label: `1/${safeParts}`,
+          split_label: label,
+          split_group_id: newGroupId,
         })
         .eq('id', item.id)
         .eq('status', 'AVAILABLE')
@@ -66,14 +124,14 @@ export async function POST(
         return NextResponse.json({ error: 'No se pudo dividir' }, { status: 409 });
       }
 
-      // Insertamos las partes restantes repartiendo el residuo de centavos sin perder 1 centavo
       const extraRows = [];
       for (let i = 1; i < safeParts; i++) {
         extraRows.push({
           bill_id: billId,
           name: item.name,
           amount_cents: base + (i < remainder ? 1 : 0),
-          split_label: `1/${safeParts}`,
+          split_label: label,
+          split_group_id: newGroupId,
           status: 'AVAILABLE',
         });
       }
@@ -109,7 +167,6 @@ export async function POST(
 
     await supabase.from('bill_items').insert(rowsToInsert);
 
-    // Si la cuenta estaba SETTLED (100%) y pidieron otra ronda, vuelve a OPEN
     if (bill.status === 'SETTLED') {
       await supabase.from('bills').update({ status: 'OPEN' }).eq('id', billId);
     }
@@ -149,7 +206,6 @@ export async function DELETE(
     return NextResponse.json({ error: 'PIN de mesero incorrecto' }, { status: 403 });
   }
 
-  // Solo permite borrar ítems que aún no hayan sido pagados ni reservados
   const { error } = await supabase
     .from('bill_items')
     .delete()
@@ -161,7 +217,6 @@ export async function DELETE(
     return NextResponse.json({ error: 'No se pudo eliminar el ítem' }, { status: 400 });
   }
 
-  // Revisar si con lo que quedó la cuenta ya está 100% pagada
   const { count: remaining } = await supabase
     .from('bill_items')
     .select('id', { count: 'exact', head: true })

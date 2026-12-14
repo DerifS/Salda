@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
 
   const { data: venue, error } = await supabase
     .from('venues')
-    .select('id, slug, name')
+    .select('id, slug, name, pey_bank_account_id, pey_bank_status, bank_clabe_last4')
     .eq('slug', venueSlug)
     .single();
 
@@ -93,6 +93,61 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ item }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Error creando platillo' }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const {
+      id,
+      venueSlug = 'el-guero',
+      name,
+      category,
+      priceCents,
+      staffPin,
+    }: {
+      id: string;
+      venueSlug?: string;
+      name: string;
+      category: string;
+      priceCents: number;
+      staffPin: string;
+    } = await req.json();
+
+    if (!id || !name?.trim() || !priceCents || priceCents < 1) {
+      return NextResponse.json({ error: 'Datos inválidos para editar' }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data: venue } = await supabase
+      .from('venues')
+      .select('id, staff_pin')
+      .eq('slug', venueSlug)
+      .single();
+
+    if (!venue || staffPin !== venue.staff_pin) {
+      return NextResponse.json({ error: 'PIN de mesero incorrecto' }, { status: 403 });
+    }
+
+    const { data: item, error } = await supabase
+      .from('menu_items')
+      .update({
+        name: name.trim(),
+        category: category?.trim() || 'General',
+        price_cents: Math.round(priceCents),
+      })
+      .eq('id', id)
+      .eq('venue_id', venue.id)
+      .select()
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: 'No se pudo actualizar el platillo' }, { status: 500 });
+    }
+
+    return NextResponse.json({ item });
+  } catch {
+    return NextResponse.json({ error: 'Error editando platillo' }, { status: 500 });
   }
 }
 
