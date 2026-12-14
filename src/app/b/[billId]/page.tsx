@@ -301,7 +301,7 @@ function BillPageContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-900">
         <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
       </div>
     );
@@ -309,9 +309,9 @@ function BillPageContent() {
 
   if (notFound || !bill) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <h1 className="text-2xl font-bold">Cuenta no encontrada</h1>
-        <p className="text-slate-500">Verifica el código o pide ayuda al mesero.</p>
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <h1 className="text-2xl font-bold text-slate-900">Cuenta no encontrada</h1>
+        <p className="text-slate-600">Verifica el código o pide ayuda al mesero.</p>
         <Link
           href="/"
           className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-medium text-sm"
@@ -325,14 +325,14 @@ function BillPageContent() {
   const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-36">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-36">
       {/* Header superior */}
-      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/"
-              className="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition shrink-0"
+              className="p-2 rounded-xl hover:bg-slate-100 text-slate-700 transition shrink-0"
               title="Inicio"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -340,11 +340,11 @@ function BillPageContent() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-bold text-lg text-slate-900 truncate">{bill.title}</h1>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold shrink-0">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono text-xs font-bold shrink-0">
                   #{bill.short_code}
                 </span>
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600">
                 {bill.status === 'SETTLED' || bill.status === 'CLOSED'
                   ? 'Cuenta saldada al 100%'
                   : `Pendiente: ${formatMxn(summary.availableCents)}`}
@@ -354,7 +354,7 @@ function BillPageContent() {
 
           <button
             onClick={() => setShareOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs transition cursor-pointer shrink-0"
           >
             <Share2 className="w-4 h-4" />
             Invitar mesa
@@ -363,7 +363,7 @@ function BillPageContent() {
 
         {/* Barra de progreso de la cuenta */}
         <div className="max-w-2xl mx-auto px-4 pb-3">
-          <div className="flex justify-between text-xs font-medium text-slate-500 mb-1">
+          <div className="flex justify-between text-xs font-medium text-slate-600 mb-1">
             <span>Pagado: {formatMxn(summary.paidCents)}</span>
             <span>Total: {formatMxn(summary.totalCents)} ({summary.progress}%)</span>
           </div>
@@ -382,7 +382,7 @@ function BillPageContent() {
           <div className="p-5 rounded-2xl bg-emerald-600 text-white flex items-center gap-4 shadow-lg shadow-emerald-600/20">
             <CheckCircle2 className="w-10 h-10 shrink-0" />
             <div>
-              <h2 className="font-bold text-lg">¡Toda la cuenta está pagada!</h2>
+              <h2 className="font-bold text-lg text-white">¡Toda la cuenta está pagada!</h2>
               <p className="text-emerald-100 text-sm">
                 Gracias por usar Salda. Ya pueden retirarse cuando gusten.
               </p>
@@ -392,8 +392,8 @@ function BillPageContent() {
 
         {/* Tu nombre */}
         {bill.status === 'OPEN' && (
-          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="p-4 rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-xs space-y-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
               Tu nombre (para que la mesa vea qué pagaste)
             </label>
             <input
@@ -401,22 +401,22 @@ function BillPageContent() {
               placeholder="Ej. Alejandro"
               value={payerName}
               onChange={(e) => updatePayerName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-medium focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 font-medium focus:outline-none focus:border-emerald-500"
             />
           </div>
         )}
 
         {/* Modo Solo Total vs Lista de Platillos */}
         {bill.is_total_only ? (
-          <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-4">
+          <div className="p-5 rounded-2xl bg-white text-slate-900 border border-slate-200 space-y-4">
             <div>
-              <h2 className="font-bold text-base">¿Cuánto vas a abonar de esta cuenta?</h2>
-              <p className="text-xs text-slate-500">
-                Saldo disponible por pagar: <strong>{formatMxn(summary.availableCents)}</strong>
+              <h2 className="font-bold text-base text-slate-900">¿Cuánto vas a abonar de esta cuenta?</h2>
+              <p className="text-xs text-slate-600">
+                Saldo disponible por pagar: <strong className="text-slate-900">{formatMxn(summary.availableCents)}</strong>
               </p>
             </div>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">$</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold">$</span>
               <input
                 type="number"
                 step="0.01"
@@ -424,7 +424,7 @@ function BillPageContent() {
                 placeholder="0.00"
                 value={customAmountMxn}
                 onChange={(e) => setCustomAmountMxn(e.target.value)}
-                className="w-full pl-9 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xl font-bold focus:outline-none focus:border-emerald-500"
+                className="w-full pl-9 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 text-xl font-bold focus:outline-none focus:border-emerald-500"
               />
             </div>
             <div className="flex gap-2">
@@ -435,7 +435,7 @@ function BillPageContent() {
                   onClick={() =>
                     setCustomAmountMxn(((summary.availableCents / n) / 100).toFixed(2))
                   }
-                  className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+                  className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 cursor-pointer"
                 >
                   Dividir ÷ {n} ({formatMxn(Math.ceil(summary.availableCents / n))})
                 </button>
@@ -445,7 +445,7 @@ function BillPageContent() {
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800">Platillos y bebidas</h2>
+              <h2 className="font-bold text-slate-900">Platillos y bebidas</h2>
               {summary.availableCents > 0 && (
                 <button
                   type="button"
@@ -507,7 +507,7 @@ function BillPageContent() {
                             {item.name}
                           </p>
                           {item.split_label && (
-                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[11px] font-bold shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold shrink-0">
                               {item.split_label}
                             </span>
                           )}
@@ -519,7 +519,7 @@ function BillPageContent() {
                           </p>
                         )}
                         {isReserved && (
-                          <p className="text-xs text-amber-700 font-medium">
+                          <p className="text-xs text-amber-800 font-medium">
                             {item.reserved_by} está pagando esto...
                           </p>
                         )}
@@ -535,7 +535,7 @@ function BillPageContent() {
                             setSplitTarget(item);
                           }}
                           title="Dividir platillo al centro"
-                          className="p-2 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 transition cursor-pointer"
+                          className="p-2 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 transition cursor-pointer"
                         >
                           <Divide className="w-4 h-4" />
                         </button>
@@ -554,11 +554,11 @@ function BillPageContent() {
 
       {/* Barra inferior flotante para pagar */}
       {subtotalCents > 0 && bill.status === 'OPEN' && (
-        <div className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-2xl">
+        <div className="fixed bottom-0 inset-x-0 z-30 bg-white text-slate-900 border-t border-slate-200 shadow-2xl">
           <div className="max-w-2xl mx-auto px-4 py-3.5 space-y-3">
             {/* Selector de propina */}
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500">Propina:</span>
+              <span className="text-xs font-semibold text-slate-600">Propina:</span>
               <div className="flex gap-1.5">
                 {[0, 10, 15, 20].map((pct) => (
                   <button
@@ -597,23 +597,24 @@ function BillPageContent() {
       {/* Modal: Dividir platillo al centro */}
       {splitTarget && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl p-6 space-y-5 shadow-2xl">
+          <div className="bg-white text-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-5 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="font-bold text-lg">Dividir al centro</h3>
-                <p className="text-sm text-slate-500">
+                <h3 className="font-bold text-lg text-slate-900">Dividir al centro</h3>
+                <p className="text-sm text-slate-600">
                   {splitTarget.name} · {formatMxn(splitTarget.amount_cents)}
                 </p>
               </div>
               <button
                 onClick={() => setSplitTarget(null)}
-                className="p-1.5 rounded-full hover:bg-slate-100 cursor-pointer"
+                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                aria-label="Cerrar"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               ¿Entre cuántas personas se va a repartir este platillo?
             </p>
 
@@ -623,7 +624,7 @@ function BillPageContent() {
                   key={parts}
                   disabled={splitLoading}
                   onClick={() => handleSplitItem(parts)}
-                  className="py-3 rounded-2xl bg-slate-100 hover:bg-indigo-600 hover:text-white font-bold text-sm transition cursor-pointer disabled:opacity-50"
+                  className="py-3 rounded-2xl bg-slate-100 text-slate-900 hover:bg-indigo-600 hover:text-white font-bold text-sm transition cursor-pointer disabled:opacity-50"
                 >
                   ÷ {parts}
                   <span className="block text-[11px] font-normal opacity-80">
@@ -639,17 +640,18 @@ function BillPageContent() {
       {/* Modal: Compartir mesa / QR */}
       {shareOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="bg-white text-slate-900 w-full max-w-sm rounded-3xl p-6 text-center space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-lg">Comparte esta cuenta</h3>
+              <h3 className="font-bold text-lg text-slate-900">Comparte esta cuenta</h3>
               <button
                 onClick={() => setShareOpen(false)}
-                className="p-1.5 rounded-full hover:bg-slate-100 cursor-pointer"
+                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                aria-label="Cerrar"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Tus acompañantes pueden escanear este código o entrar con el código{' '}
               <strong className="font-mono text-slate-900">#{bill.short_code}</strong>.
             </p>
@@ -669,17 +671,18 @@ function BillPageContent() {
       {/* Modal: Checkout CoDi / Efectivo */}
       {checkoutOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-white text-slate-900 w-full max-w-md rounded-3xl p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-lg">Completar pago</h3>
-                <p className="text-xs text-slate-500">
+                <h3 className="font-bold text-lg text-slate-900">Completar pago</h3>
+                <p className="text-xs text-slate-600">
                   Consumo {formatMxn(subtotalCents)} + Propina {formatMxn(tipCents)}
                 </p>
               </div>
               <button
                 onClick={closeModalReset}
-                className="p-1.5 rounded-full hover:bg-slate-100 cursor-pointer"
+                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                aria-label="Cerrar"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -694,12 +697,12 @@ function BillPageContent() {
                 <h4 className="text-2xl font-extrabold text-slate-900">
                   ¡Pago recibido por {formatMxn(activePayment?.total_cents ?? grandTotalCents)}!
                 </h4>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-slate-600">
                   Tus platillos ya aparecen como pagados en toda la mesa.
                 </p>
                 <button
                   onClick={closeModalReset}
-                  className="w-full py-3.5 rounded-2xl bg-emerald-600 text-white font-bold cursor-pointer"
+                  className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
                 >
                   Listo
                 </button>
@@ -708,7 +711,7 @@ function BillPageContent() {
               /* Pantalla 2: Esperando confirmación CoDi */
               <div className="space-y-4 text-center">
                 <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
-                  <span className="text-xs text-emerald-700 font-semibold">Total a transferir</span>
+                  <span className="text-xs text-emerald-800 font-semibold">Total a transferir</span>
                   <p className="text-3xl font-black text-emerald-950 font-mono">
                     {formatMxn(activePayment.total_cents)}
                   </p>
@@ -716,9 +719,9 @@ function BillPageContent() {
 
                 {activePayment.method === 'CODI_QR' && activePayment.pey_qr_string ? (
                   <div className="space-y-3">
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-slate-700">
                       Abre la app de tu banco (BBVA, Santander, Banorte, Nu, Mercado Pago, etc.), entra a{' '}
-                      <strong>CoDi → Pagar con QR</strong> y escanea este código:
+                      <strong className="text-slate-900">CoDi → Pagar con QR</strong> y escanea este código:
                     </p>
                     <div className="p-4 bg-white border-2 border-slate-200 rounded-2xl inline-block">
                       <QRCodeSVG value={activePayment.pey_qr_string} size={210} />
@@ -727,21 +730,21 @@ function BillPageContent() {
                 ) : (
                   <div className="py-4 space-y-2">
                     <Smartphone className="w-10 h-10 text-emerald-600 mx-auto animate-bounce" />
-                    <p className="font-bold text-base">Notificación enviada a tu celular</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="font-bold text-base text-slate-900">Notificación enviada a tu celular</p>
+                    <p className="text-xs text-slate-600">
                       Revisa la notificación de CoDi en tu banco para autorizar el pago.
                     </p>
                   </div>
                 )}
 
-                <div className="flex items-center justify-center gap-2 text-xs text-amber-700 bg-amber-50 py-2.5 px-3 rounded-xl">
+                <div className="flex items-center justify-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 py-2.5 px-3 rounded-xl">
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   <span>Tus platillos están apartados por 6 min. Esperando confirmación...</span>
                 </div>
 
                 <button
                   onClick={handleCancelPendingPayment}
-                  className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer"
                 >
                   Cancelar y liberar platillos
                 </button>
@@ -751,7 +754,7 @@ function BillPageContent() {
               <div className="space-y-4">
                 {!payerName.trim() && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Tu nombre
                     </label>
                     <input
@@ -759,7 +762,7 @@ function BillPageContent() {
                       placeholder="Ej. Alejandro"
                       value={payerName}
                       onChange={(e) => updatePayerName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                 )}
@@ -771,7 +774,7 @@ function BillPageContent() {
                     className={`p-3 rounded-2xl border text-center space-y-1 transition cursor-pointer ${
                       payMethod === 'CODI_QR'
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-slate-200 hover:bg-slate-50'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
                     <QrCode className="w-5 h-5 mx-auto text-emerald-600" />
@@ -784,7 +787,7 @@ function BillPageContent() {
                     className={`p-3 rounded-2xl border text-center space-y-1 transition cursor-pointer ${
                       payMethod === 'CODI_PN'
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-slate-200 hover:bg-slate-50'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
                     <Smartphone className="w-5 h-5 mx-auto text-emerald-600" />
@@ -797,7 +800,7 @@ function BillPageContent() {
                     className={`p-3 rounded-2xl border text-center space-y-1 transition cursor-pointer ${
                       payMethod === 'CASH'
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-slate-200 hover:bg-slate-50'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
                     <Banknote className="w-5 h-5 mx-auto text-emerald-600" />
@@ -807,7 +810,7 @@ function BillPageContent() {
 
                 {payMethod === 'CODI_PN' && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-600">
+                    <label className="block text-xs font-semibold text-slate-700">
                       Número celular registrado en CoDi (10 dígitos)
                     </label>
                     <input
@@ -817,14 +820,14 @@ function BillPageContent() {
                       placeholder="Ej. 8991234567"
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-mono text-base focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                 )}
 
                 {payMethod === 'CASH' && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-600">
+                    <label className="block text-xs font-semibold text-slate-700">
                       PIN del mesero para confirmar efectivo
                     </label>
                     <input
@@ -834,7 +837,7 @@ function BillPageContent() {
                       placeholder="••••"
                       value={staffPin}
                       onChange={(e) => setStaffPin(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-base"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-mono text-base focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                 )}
@@ -870,7 +873,7 @@ export default function BillPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-900">
           <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
         </div>
       }

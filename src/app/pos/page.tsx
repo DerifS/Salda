@@ -114,10 +114,12 @@ export default function PosPage() {
         return;
       }
 
-      // Caso B: Crear nueva cuenta
+    // Caso B: Crear nueva cuenta
       const body: Record<string, unknown> = {
+        staffPin,
         tableId: selectedTableId || undefined,
         title: customTitle.trim() || undefined,
+        isTotalOnly: totalOnlyMode,
       };
 
       if (totalOnlyMode) {
@@ -127,6 +129,7 @@ export default function PosPage() {
           return;
         }
         body.totalCents = cents;
+        body.totalOnlyCents = cents;
       } else {
         if (cartItemsList.length === 0) {
           alert('Agrega platillos del menú o activa el modo "Solo total"');

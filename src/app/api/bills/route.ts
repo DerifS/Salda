@@ -15,6 +15,7 @@ export async function POST(req: NextRequest) {
       isTotalOnly = false,
       totalOnlyCents = 0,
       items = [],
+      pin,
       staffPin,
       isDemo = false,
     }: {
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest) {
       isTotalOnly?: boolean;
       totalOnlyCents?: number;
       items?: { name: string; quantity: number; price_cents: number }[];
+      pin?: string;
       staffPin?: string;
       isDemo?: boolean;
     } = body;
@@ -41,7 +43,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (!isDemo) {
-      if (!staffPin || staffPin !== venue.staff_pin) {
+      const providedPin = String(pin ?? staffPin ?? '').trim();
+      if (!providedPin || providedPin !== String(venue.staff_pin).trim()) {
         return NextResponse.json({ error: 'PIN de mesero incorrecto' }, { status: 403 });
       }
     }
