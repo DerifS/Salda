@@ -120,9 +120,19 @@ export default function HomePage() {
             </p>
 
             <form onSubmit={handleLookup} className="mt-4">
-              <div className="flex h-14 items-center justify-center rounded-xl border-2 border-slate-200 bg-slate-50 text-3xl font-extrabold tracking-[0.35em] text-slate-900">
-                {code || <span className="text-base font-medium tracking-normal text-slate-400">Ej. 427</span>}
-              </div>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={code}
+                onChange={(e) => {
+                  setLookupError('');
+                  setCode(e.target.value.replace(/\D/g, '').slice(0, 4));
+                }}
+                placeholder="Ej. 427"
+                aria-label="Número de orden"
+                className="h-14 w-full rounded-xl border-2 border-slate-200 bg-slate-50 px-4 text-center text-3xl font-extrabold tracking-[0.35em] text-slate-900 placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+              />
 
               {lookupError && (
                 <p className="mt-2 text-center text-sm font-medium text-rose-600">{lookupError}</p>
