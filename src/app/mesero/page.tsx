@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import TicketScanner, { ScannedItem } from '@/components/TicketScanner';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
@@ -45,7 +46,7 @@ export default function MeseroPage() {
   const [targetType, setTargetType] = useState<'table' | 'code'>('table');
   const [selectedTableId, setSelectedTableId] = useState<string>('');
   const [customTitle, setCustomTitle] = useState('');
-  const [orderMode, setOrderMode] = useState<'pos' | 'total'>('pos');
+  const [orderMode, setOrderMode] = useState<'pos' | 'ticket' | 'total'>('pos');
   const [cart, setCart] = useState<Record<string, number>>({});
   const [totalOnlyPesos, setTotalOnlyPesos] = useState('');
   const [submittingBill, setSubmittingBill] = useState(false);
@@ -168,6 +169,28 @@ export default function MeseroPage() {
       setSubmittingBill(false);
     }
   };
+  const handleCreateFromTicket = async (scannedItems: ScannedItem[]) => {
+  setSubmittingBill(true);
+  try {
+    const res = await fetch('/api/bills', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tableId: targetType === 'table' ? selectedTableId : undefined,
+        title: customTitle.trim() || undefined,
+        items: scannedItems,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || 'No se pudo abrir la cuenta');
+      return;
+    }
+    router.push(`/mesa/${data.bill.id}`);
+  } finally {
+    setSubmittingBill(false);
+  }
+};
 
   const handleAddMenuItem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -477,7 +500,7 @@ export default function MeseroPage() {
                 )}
               </div>
 
-              {/* Modo POS o Solo Total */}
+              {/* Modo POS, Escanear Ticket o Solo Total */}
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-slate-900">2. Agrega el consumo</h2>
@@ -493,6 +516,15 @@ export default function MeseroPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setOrderMode('ticket')}
+                      className={`rounded-md px-3 py-1 text-xs font-bold ${
+                        orderMode === 'ticket' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                      }`}
+                    >
+                      Escanear Ticket
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setOrderMode('total')}
                       className={`rounded-md px-3 py-1 text-xs font-bold ${
                         orderMode === 'total' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
@@ -503,7 +535,7 @@ export default function MeseroPage() {
                   </div>
                 </div>
 
-                {orderMode === 'pos' ? (
+                {orderMode === 'pos' && (
                   <div className="mt-4 space-y-5">
                     {categories.map((cat) => (
                       <div key={cat}>
@@ -565,7 +597,15 @@ export default function MeseroPage() {
                       </div>
                     ))}
                   </div>
-                ) : (
+                )}
+
+                {orderMode === 'ticket' && (
+                  <div className="mt-4">
+                    <TicketScanner onConfirmItems={handleCreateFromTicket} />
+                  </div>
+                )}
+
+                {orderMode === 'total' && (
                   <div className="mt-4">
                     <label className="text-xs font-semibold text-slate-600">
                       Monto total de la cuenta en pesos (ej. 640.00 o 0.05 para prueba)
@@ -588,48 +628,57 @@ export default function MeseroPage() {
             <div className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h3 className="text-base font-bold text-slate-900">Resumen de orden</h3>
 
-              {orderMode === 'pos' ? (
-                <>
-                  {cartItemsList.length === 0 ? (
-                    <p className="mt-3 text-sm text-slate-400">
-                      Toca los platillos del menú para ir armando la cuenta.
-                    </p>
-                  ) : (
-                    <ul className="mt-3 divide-y divide-slate-100 text-sm">
-                      {cartItemsList.map((it) => (
-                        <li key={it.id} className="flex justify-between py-2">
-                          <span>
-                            <strong>{it.quantity}x</strong> {it.name}
-                          </span>
-                          <span className="font-semibold">
-                            {formatMxn(it.price_cents * it.quantity)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="mt-4 flex justify-between border-t border-slate-200 pt-3 text-base font-extrabold">
-                    <span>Total</span>
-                    <span className="text-emerald-700">{formatMxn(cartTotalCents)}</span>
-                  </div>
-                </>
+              {orderMode === 'ticket' ? (
+                <p className="mt-3 text-sm text-slate-500">
+                  Sube la foto del ticket impreso a la izquierda, revisa los renglones detectados y
+                  presiona <strong>&quot;Confirmar y abrir mesa&quot;</strong>.
+                </p>
               ) : (
-                <div className="mt-4 flex justify-between text-base font-extrabold">
-                  <span>Total directo</span>
-                  <span className="text-emerald-700">
-                    {formatMxn(Math.round(parseFloat(totalOnlyPesos || '0') * 100))}
-                  </span>
-                </div>
-              )}
+                <>
+                  {orderMode === 'pos' ? (
+                    <>
+                      {cartItemsList.length === 0 ? (
+                        <p className="mt-3 text-sm text-slate-400">
+                          Toca los platillos del menú para ir armando la cuenta.
+                        </p>
+                      ) : (
+                        <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                          {cartItemsList.map((it) => (
+                            <li key={it.id} className="flex justify-between py-2">
+                              <span>
+                                <strong>{it.quantity}x</strong> {it.name}
+                              </span>
+                              <span className="font-semibold">
+                                {formatMxn(it.price_cents * it.quantity)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="mt-4 flex justify-between border-t border-slate-200 pt-3 text-base font-extrabold">
+                        <span>Total</span>
+                        <span className="text-emerald-700">{formatMxn(cartTotalCents)}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mt-4 flex justify-between text-base font-extrabold">
+                      <span>Total directo</span>
+                      <span className="text-emerald-700">
+                        {formatMxn(Math.round(parseFloat(totalOnlyPesos || '0') * 100))}
+                      </span>
+                    </div>
+                  )}
 
-              <button
-                type="button"
-                onClick={handleCreateBill}
-                disabled={submittingBill}
-                className="mt-5 w-full rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
-              >
-                {submittingBill ? 'Abriendo cuenta...' : 'Abrir cuenta ahora'}
-              </button>
+                  <button
+                    type="button"
+                    onClick={handleCreateBill}
+                    disabled={submittingBill}
+                    className="mt-5 w-full rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {submittingBill ? 'Abriendo cuenta...' : 'Abrir cuenta ahora'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
