@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { getAuthenticatedVenue } from '@/lib/auth';
+import { getAuthenticatedVenue, getStaffOrOwnerVenue } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   const supabase = getSupabaseAdmin();
-  const auth = await getAuthenticatedVenue(req);
+  const auth = await getStaffOrOwnerVenue(req);
 
   let venue = auth?.venue ?? null;
+  const role = auth?.role ?? 'public';
 
-  // Si no hay sesión (ej. BillView cargando catálogo público para "Otra ronda"), buscar por slug
   if (!venue) {
     const venueSlug = req.nextUrl.searchParams.get('venue');
     if (!venueSlug) {
@@ -44,13 +44,18 @@ export async function GET(req: NextRequest) {
   ]);
 
   return NextResponse.json({
+    role,
     venue: {
       id: venue.id,
       slug: venue.slug,
       name: venue.name,
-      pey_bank_account_id: venue.pey_bank_account_id,
-      pey_bank_status: venue.pey_bank_status,
-      bank_clabe_last4: venue.bank_clabe_last4,
+      ...(role === 'owner'
+        ? {
+            pey_bank_account_id: venue.pey_bank_account_id,
+            pey_bank_status: venue.pey_bank_status,
+            bank_clabe_last4: venue.bank_clabe_last4,
+          }
+        : {}),
     },
     menuItems: menuItems ?? [],
     tables: tables ?? [],

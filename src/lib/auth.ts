@@ -30,3 +30,29 @@ export async function getAuthenticatedVenue(req: NextRequest) {
   if (!venue) return null;
   return { user, venue };
 }
+
+export async function getStaffOrOwnerVenue(req: NextRequest) {
+  const ownerAuth = await getAuthenticatedVenue(req);
+  if (ownerAuth) {
+    return { role: 'owner' as const, venue: ownerAuth.venue };
+  }
+
+  const waiterSlug = req.headers.get('x-venue-slug')?.trim();
+  const waiterPin = req.headers.get('x-staff-pin')?.trim();
+  if (!waiterSlug || !waiterPin) {
+    return null;
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data: venue } = await supabase
+    .from('venues')
+    .select('*')
+    .eq('slug', waiterSlug)
+    .maybeSingle();
+
+  if (!venue || venue.staff_pin !== waiterPin) {
+    return null;
+  }
+
+  return { role: 'waiter' as const, venue };
+}
