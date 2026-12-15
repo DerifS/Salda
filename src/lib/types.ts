@@ -2,6 +2,9 @@ export interface Venue {
   id: string;
   slug: string;
   name: string;
+  pey_bank_account_id?: string | null;
+  pey_bank_status?: string | null;
+  bank_clabe_last4?: string | null;
 }
 
 export interface MenuItem {
@@ -39,6 +42,7 @@ export interface BillItem {
   name: string;
   amount_cents: number;
   split_label: string | null;
+  split_group_id: string | null;
   status: 'AVAILABLE' | 'RESERVED' | 'PAID';
   payment_id: string | null;
   paid_by: string | null;

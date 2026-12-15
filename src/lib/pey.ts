@@ -12,7 +12,6 @@ function getPeyHeaders() {
 }
 
 function cleanConcept(text: string): string {
-  // Pey exige máximo 40 caracteres en el concepto
   const cleaned = text.replace(/[^\w\sáéíóúÁÉÍÓÚñÑ.#-]/g, '').trim();
   return (cleaned || 'Pago Salda').slice(0, 40);
 }
@@ -26,20 +25,24 @@ export async function createCodiQr(params: {
   amountMxn: number;
   concept: string;
   numRef?: string;
+  bankAccountId?: string | null;
   metadata: Record<string, string>;
 }) {
   const amount = Number(params.amountMxn.toFixed(2));
+  const payload: Record<string, unknown> = {
+    amount,
+    concept: cleanConcept(params.concept),
+    expiration: 360,
+    numRef: cleanNumRef(params.numRef),
+    generateImage: false,
+    metadata: params.metadata,
+  };
+  if (params.bankAccountId) payload.bankAccountId = params.bankAccountId;
+
   const res = await fetch(`${PEY_API_BASE}/codi/qr`, {
     method: 'POST',
     headers: getPeyHeaders(),
-    body: JSON.stringify({
-      amount,
-      concept: cleanConcept(params.concept),
-      expiration: 360, // Mínimo permitido si se define expiración: 360s (6 min)
-      numRef: cleanNumRef(params.numRef),
-      generateImage: false, // Generamos el QR en el navegador para mayor velocidad
-      metadata: params.metadata,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const data = await res.json();
@@ -54,6 +57,7 @@ export async function createCodiPush(params: {
   amountMxn: number;
   concept: string;
   numRef?: string;
+  bankAccountId?: string | null;
   metadata: Record<string, string>;
 }) {
   const cleanPhone = params.phoneNumber.replace(/\D/g, '');
@@ -62,17 +66,20 @@ export async function createCodiPush(params: {
   }
 
   const amount = Number(params.amountMxn.toFixed(2));
+  const payload: Record<string, unknown> = {
+    phoneNumber: cleanPhone,
+    amount,
+    concept: cleanConcept(params.concept),
+    expiration: 360,
+    numRef: cleanNumRef(params.numRef),
+    metadata: params.metadata,
+  };
+  if (params.bankAccountId) payload.bankAccountId = params.bankAccountId;
+
   const res = await fetch(`${PEY_API_BASE}/codi/pn`, {
     method: 'POST',
     headers: getPeyHeaders(),
-    body: JSON.stringify({
-      phoneNumber: cleanPhone,
-      amount,
-      concept: cleanConcept(params.concept),
-      expiration: 360, // Mínimo requerido por Pey/Banxico: 360s
-      numRef: cleanNumRef(params.numRef),
-      metadata: params.metadata,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const data = await res.json();
@@ -80,4 +87,49 @@ export async function createCodiPush(params: {
     throw new Error(data?.message || `Error Pey Push (${res.status})`);
   }
   return data as { id?: string };
+}
+
+export async function registerPeyBankAccount(params: {
+  alias: string;
+  name: string;
+  clabe: string;
+  entity: 'PERSON' | 'BUSINESS';
+  taxId?: string;
+}) {
+  const cleanClabe = params.clabe.replace(/\D/g, '');
+  if (!/^[0-9]{18}$/.test(cleanClabe)) {
+    throw new Error('La CLABE debe tener exactamente 18 dígitos');
+  }
+
+  const body: Record<string, string> = {
+    alias: params.alias.trim(),
+    name: params.name.trim(),
+    clabe: cleanClabe,
+    entity: params.entity,
+  };
+  if (params.taxId?.trim()) body.taxId = params.taxId.trim();
+
+  const res = await fetch(`${PEY_API_BASE}/bank-account`, {
+    method: 'POST',
+    headers: getPeyHeaders(),
+    body: JSON.stringify(body),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message || `Error registrando CLABE en Pey (${res.status})`);
+  }
+  return data as { id: string; status: string };
+}
+
+export async function getPeyBankAccountStatus(bankAccountId: string) {
+  const res = await fetch(`${PEY_API_BASE}/bank-account/${encodeURIComponent(bankAccountId)}`, {
+    method: 'GET',
+    headers: getPeyHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message || `Error consultando cuenta (${res.status})`);
+  }
+  return data as { id: string; status: string };
 }

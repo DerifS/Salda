@@ -13,14 +13,14 @@ import {
   Trash2,
   Divide,
   Banknote,
-  CheckCircle2,
-  Clock,
   Sparkles,
   Copy,
   Check,
   X,
   Users,
   Lock,
+  CheckCircle2,
+  Clock,
 } from 'lucide-react';
 import { supabasePublic } from '@/lib/supabase';
 import { Bill, BillItem, formatMxn, MenuItem, Payment } from '@/lib/types';
@@ -29,7 +29,8 @@ import CodiCheckoutModal from './CodiCheckoutModal';
 interface GroupedAvailable {
   key: string;
   name: string;
-  amountCents: number;
+  minCents: number;
+  maxCents: number;
   splitLabel: string | null;
   items: BillItem[];
 }
@@ -44,12 +45,10 @@ export default function BillView({ billId }: { billId: string }) {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Selección del usuario: groupKey -> cantidad seleccionada
   const [selection, setSelection] = useState<Record<string, number>>({});
   const [customPayPesos, setCustomPayPesos] = useState('');
   const [tipPercent, setTipPercent] = useState<number>(0);
 
-  // Modales y estado de Mesero
   const [showCheckout, setShowCheckout] = useState(false);
   const [checkoutCustomCents, setCheckoutCustomCents] = useState<number | undefined>(undefined);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -58,16 +57,22 @@ export default function BillView({ billId }: { billId: string }) {
   const [staffPin, setStaffPin] = useState<string | null>(null);
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [pinChecking, setPinChecking] = useState(false);
   const [showAddRound, setShowAddRound] = useState(false);
   const [roundCart, setRoundCart] = useState<Record<string, number>>({});
   const [splitTargetItem, setSplitTargetItem] = useState<BillItem | null>(null);
+  const [customSplitParts, setCustomSplitParts] = useState('');
   const [busyAction, setBusyAction] = useState(false);
 
   const loadBillData = useCallback(async () => {
     const [{ data: billRow }, { data: itemRows }, { data: payRows }] = await Promise.all([
       supabasePublic.from('bills').select('*, venues(name, slug)').eq('id', billId).single(),
       supabasePublic.from('bill_items').select('*').eq('bill_id', billId).order('created_at'),
-      supabasePublic.from('payments').select('*').eq('bill_id', billId).order('created_at', { ascending: false }),
+      supabasePublic
+        .from('payments')
+        .select('*')
+        .eq('bill_id', billId)
+        .order('created_at', { ascending: false }),
     ]);
 
     if (billRow) {
@@ -87,13 +92,11 @@ export default function BillView({ billId }: { billId: string }) {
     }
     loadBillData();
 
-    // Cargar catálogo POS por si el mesero agrega una ronda
     fetch('/api/menu')
       .then((r) => r.json())
       .then((d) => setMenuItems(d.menuItems || []))
       .catch(() => {});
 
-    // Suscripción en Tiempo Real (Supabase Realtime)
     const channel = supabasePublic
       .channel(`bill-live-${billId}`)
       .on(
@@ -118,7 +121,6 @@ export default function BillView({ billId }: { billId: string }) {
     };
   }, [billId, loadBillData]);
 
-  // Cálculos de progreso
   const totalCents = useMemo(() => items.reduce((s, i) => s + i.amount_cents, 0), [items]);
   const paidItems = useMemo(() => items.filter((i) => i.status === 'PAID'), [items]);
   const reservedItems = useMemo(() => items.filter((i) => i.status === 'RESERVED'), [items]);
@@ -132,19 +134,24 @@ export default function BillView({ billId }: { billId: string }) {
   );
   const progressPct = totalCents > 0 ? Math.min(100, Math.round((paidCents / totalCents) * 100)) : 0;
 
-  // Agrupar disponibles para que "4 Tacos al Pastor" salgan en 1 solo renglón limpio
+  // Agrupación inteligente: si comparten split_group_id van juntos aunque difieran por 1 centavo
   const groupedAvailable: GroupedAvailable[] = useMemo(() => {
     const map = new Map<string, GroupedAvailable>();
     for (const it of availableItems) {
-      const key = `${it.name}__${it.amount_cents}__${it.split_label || ''}`;
+      const key = it.split_group_id
+        ? `group__${it.split_group_id}`
+        : `${it.name}__${it.amount_cents}__${it.split_label || ''}`;
       const existing = map.get(key);
       if (existing) {
         existing.items.push(it);
+        existing.minCents = Math.min(existing.minCents, it.amount_cents);
+        existing.maxCents = Math.max(existing.maxCents, it.amount_cents);
       } else {
         map.set(key, {
           key,
           name: it.name,
-          amountCents: it.amount_cents,
+          minCents: it.amount_cents,
+          maxCents: it.amount_cents,
           splitLabel: it.split_label,
           items: [it],
         });
@@ -153,7 +160,6 @@ export default function BillView({ billId }: { billId: string }) {
     return Array.from(map.values());
   }, [availableItems]);
 
-  // IDs seleccionados actualmente (protegido contra cambios en tiempo real)
   const selectedIds = useMemo(() => {
     const ids: string[] = [];
     for (const g of groupedAvailable) {
@@ -174,7 +180,6 @@ export default function BillView({ billId }: { billId: string }) {
 
   const tipCents = Math.round((selectedSubtotalCents * tipPercent) / 100);
 
-  // Corte de caja (CoDi vs Efectivo)
   const settledPayments = useMemo(() => payments.filter((p) => p.status === 'PAID'), [payments]);
   const codiCollectedCents = useMemo(
     () =>
@@ -218,7 +223,10 @@ export default function BillView({ billId }: { billId: string }) {
   };
 
   const handleSplitDish = async (parts: number) => {
-    if (!splitTargetItem) return;
+    if (!splitTargetItem || !Number.isFinite(parts) || parts < 1 || parts > 20) {
+      alert('Ingresa un número válido entre 1 y 20');
+      return;
+    }
     setBusyAction(true);
     try {
       const res = await fetch(`/api/bills/${billId}/items`, {
@@ -229,10 +237,33 @@ export default function BillView({ billId }: { billId: string }) {
       const d = await res.json();
       if (!res.ok) alert(d.error || 'No se pudo dividir');
       setSplitTargetItem(null);
+      setCustomSplitParts('');
       setSelection({});
       loadBillData();
     } finally {
       setBusyAction(false);
+    }
+  };
+
+  const handleVerifyPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinChecking(true);
+    try {
+      const res = await fetch('/api/venue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify-pin', pin: pinInput.trim() }),
+      });
+      if (res.ok) {
+        sessionStorage.setItem('salda_staff_pin', pinInput.trim());
+        setStaffPin(pinInput.trim());
+        setShowPinModal(false);
+        setPinInput('');
+      } else {
+        alert('PIN incorrecto');
+      }
+    } finally {
+      setPinChecking(false);
     }
   };
 
@@ -380,7 +411,6 @@ export default function BillView({ billId }: { billId: string }) {
 
   return (
     <main className="min-h-screen bg-slate-50 pb-40 text-slate-900">
-      {/* Header */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2.5">
@@ -423,7 +453,6 @@ export default function BillView({ billId }: { billId: string }) {
       </header>
 
       <div className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
-        {/* Tarjeta de Progreso en Vivo */}
         <section
           className={`rounded-2xl border p-5 shadow-sm ${
             remainingCents === 0
@@ -471,7 +500,6 @@ export default function BillView({ billId }: { billId: string }) {
           </div>
         </section>
 
-        {/* Controles Exclusivos de Mesero */}
         {staffPin && (
           <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-white shadow-sm">
             <div className="flex items-center justify-between">
@@ -508,7 +536,6 @@ export default function BillView({ billId }: { billId: string }) {
           </section>
         )}
 
-        {/* Opciones rápidas si es cuenta Solo Total (o hay 1 solo concepto grande) */}
         {bill.is_total_only && availableCents > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-bold text-slate-900">Dividir saldo disponible</h2>
@@ -558,12 +585,9 @@ export default function BillView({ billId }: { billId: string }) {
           </section>
         )}
 
-        {/* Lista de Platillos Disponibles */}
         {groupedAvailable.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-bold text-slate-900">
-              ¿Qué vas a pagar tú?
-            </h2>
+            <h2 className="text-sm font-bold text-slate-900">¿Qué vas a pagar tú?</h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Toca <strong>+</strong> en lo que consumiste o divide un platillo compartido.
             </p>
@@ -583,7 +607,12 @@ export default function BillView({ billId }: { billId: string }) {
                         )}
                       </div>
                       <p className="text-xs text-slate-500">
-                        <strong className="text-slate-700">{formatMxn(g.amountCents)}</strong> c/u ·{' '}
+                        <strong className="text-slate-700">
+                          {g.minCents === g.maxCents
+                            ? formatMxn(g.minCents)
+                            : `~${formatMxn(g.minCents)}`}
+                        </strong>{' '}
+                        c/u ·{' '}
                         {g.items.length === 1
                           ? '1 disponible'
                           : `${g.items.length} disponibles`}
@@ -591,15 +620,14 @@ export default function BillView({ billId }: { billId: string }) {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      {!bill.is_total_only && g.amountCents >= 2 && (
+                      {!bill.is_total_only && g.minCents >= 2 && (
                         <button
                           type="button"
                           onClick={() => setSplitTargetItem(g.items[0])}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
-                          title="Dividir platillo entre varios"
                         >
                           <Divide className="h-3 w-3" />
-                          Dividir
+                          {g.splitLabel ? 'Cambiar ÷' : 'Dividir'}
                         </button>
                       )}
 
@@ -641,7 +669,6 @@ export default function BillView({ billId }: { billId: string }) {
           </section>
         )}
 
-        {/* En Proceso (Reservados por otro amigo) */}
         {reservedItems.length > 0 && (
           <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
             <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800">
@@ -662,7 +689,6 @@ export default function BillView({ billId }: { billId: string }) {
           </section>
         )}
 
-        {/* Ya Pagados */}
         {paidItems.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
@@ -676,9 +702,7 @@ export default function BillView({ billId }: { billId: string }) {
                     <span className="font-semibold text-slate-500 line-through">
                       {it.name} {it.split_label ? `(${it.split_label})` : ''}
                     </span>
-                    <span className="ml-2 font-bold text-slate-800">
-                      · {it.paid_by}
-                    </span>
+                    <span className="ml-2 font-bold text-slate-800">· {it.paid_by}</span>
                     <span
                       className={`ml-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                         it.payment_method === 'CASH'
@@ -696,7 +720,6 @@ export default function BillView({ billId }: { billId: string }) {
           </section>
         )}
 
-        {/* Corte de Caja (Resumen CoDi vs Efectivo) */}
         {settledPayments.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-sm">
             <h3 className="font-bold uppercase tracking-wider text-slate-400">
@@ -720,7 +743,6 @@ export default function BillView({ billId }: { billId: string }) {
         )}
       </div>
 
-      {/* BARRA INFERIOR FIJA PARA PAGAR */}
       {selectedIds.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
           <div className="mx-auto max-w-2xl">
@@ -733,9 +755,7 @@ export default function BillView({ billId }: { billId: string }) {
                     type="button"
                     onClick={() => setTipPercent(pct)}
                     className={`rounded-lg px-2.5 py-1 font-bold ${
-                      tipPercent === pct
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-600'
+                      tipPercent === pct ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
                     {pct === 0 ? 'Sin propina' : `${pct}%`}
@@ -770,7 +790,6 @@ export default function BillView({ billId }: { billId: string }) {
         </div>
       )}
 
-      {/* MODAL CHECKOUT CODI */}
       {showCheckout && (
         <CodiCheckoutModal
           billId={billId}
@@ -790,7 +809,7 @@ export default function BillView({ billId }: { billId: string }) {
         />
       )}
 
-      {/* MODAL DIVIDIR PLATILLO AL CENTRO */}
+      {/* MODAL DIVIDIR PLATILLO MEJORADO (2..6 + PERSONALIZADO + QUITAR DIVISIÓN) */}
       {splitTargetItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
           <div className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-xl">
@@ -799,26 +818,66 @@ export default function BillView({ billId }: { billId: string }) {
               Dividir {splitTargetItem.name}
             </h3>
             <p className="mt-1 text-xs text-slate-500">
-              Costo: {formatMxn(splitTargetItem.amount_cents)}. ¿Entre cuántas personas se reparte?
+              {splitTargetItem.split_group_id
+                ? 'Si nadie ha pagado aún, se re-dividirá el platillo completo.'
+                : `Costo: ${formatMxn(splitTargetItem.amount_cents)}. ¿Entre cuántas personas?`}
             </p>
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              {[2, 3, 4].map((n) => (
+
+            <div className="mt-4 grid grid-cols-5 gap-1.5">
+              {[2, 3, 4, 5, 6].map((n) => (
                 <button
                   key={n}
                   disabled={busyAction}
                   onClick={() => handleSplitDish(n)}
-                  className="rounded-xl border border-slate-200 py-2.5 text-sm font-extrabold hover:border-indigo-500 hover:bg-indigo-50"
+                  className="rounded-xl border border-slate-200 py-2 text-sm font-extrabold hover:border-indigo-500 hover:bg-indigo-50"
                 >
-                  ÷ {n}
-                  <span className="block text-[10px] font-medium text-slate-500">
-                    {formatMxn(Math.ceil(splitTargetItem.amount_cents / n))}
-                  </span>
+                  ÷{n}
                 </button>
               ))}
             </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSplitDish(parseInt(customSplitParts || '0', 10));
+              }}
+              className="mt-3 flex gap-2"
+            >
+              <input
+                type="number"
+                min={2}
+                max={20}
+                value={customSplitParts}
+                onChange={(e) => setCustomSplitParts(e.target.value)}
+                placeholder="Otro # (ej. 8)"
+                className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={busyAction || !customSplitParts}
+                className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                Dividir
+              </button>
+            </form>
+
+            {splitTargetItem.split_group_id && (
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => handleSplitDish(1)}
+                className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                Volver a 1 entero (quitar división)
+              </button>
+            )}
+
             <button
-              onClick={() => setSplitTargetItem(null)}
-              className="mt-4 text-xs font-semibold text-slate-500"
+              onClick={() => {
+                setSplitTargetItem(null);
+                setCustomSplitParts('');
+              }}
+              className="mt-3 text-xs font-semibold text-slate-400"
             >
               Cancelar
             </button>
@@ -826,7 +885,6 @@ export default function BillView({ billId }: { billId: string }) {
         </div>
       )}
 
-      {/* MODAL COMPARTIR QR */}
       {showShareModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
           <div className="w-full max-w-xs rounded-2xl bg-white p-6 text-center shadow-xl">
@@ -855,26 +913,15 @@ export default function BillView({ billId }: { billId: string }) {
         </div>
       )}
 
-      {/* MODAL PIN DE MESERO */}
       {showPinModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (pinInput.trim() === '1234') {
-                sessionStorage.setItem('salda_staff_pin', pinInput.trim());
-                setStaffPin(pinInput.trim());
-                setShowPinModal(false);
-                setPinInput('');
-              } else {
-                alert('PIN incorrecto (usa 1234 para demo)');
-              }
-            }}
+            onSubmit={handleVerifyPin}
             className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-xl"
           >
             <Lock className="mx-auto h-8 w-8 text-slate-900" />
             <h3 className="mt-2 text-base font-extrabold">Modo Mesero</h3>
-            <p className="mt-1 text-xs text-emerald-700">PIN de prueba: 1234</p>
+            <p className="mt-1 text-xs text-emerald-700">PIN inicial de prueba: 1234</p>
             <input
               autoFocus
               type="password"
@@ -894,16 +941,16 @@ export default function BillView({ billId }: { billId: string }) {
               </button>
               <button
                 type="submit"
+                disabled={pinChecking}
                 className="flex-1 rounded-xl bg-slate-900 py-2 text-xs font-bold text-white"
               >
-                Activar
+                {pinChecking ? '...' : 'Activar'}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* MODAL AGREGAR OTRA RONDA */}
       {showAddRound && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4">
           <div className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
