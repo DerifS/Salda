@@ -20,6 +20,7 @@ import {
   Building2,
   RefreshCw,
   LogOut,
+  ChefHat,
 } from 'lucide-react';
 import { supabasePublic } from '@/lib/supabase';
 import { formatMxn, MenuItem, RestaurantTable, Venue } from '@/lib/types';
@@ -33,11 +34,19 @@ interface ActiveBillSummary {
   table_id: string | null;
 }
 
+interface WaiterSession {
+  venueSlug: string;
+  pin: string;
+  venueName?: string;
+}
+
 export default function MeseroPage() {
   const router = useRouter();
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [role, setRole] = useState<'owner' | 'waiter'>('waiter');
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState('');
+  const [waiterSession, setWaiterSession] = useState<WaiterSession | null>(null);
+  const [userSubtitle, setUserSubtitle] = useState('');
 
   const [tab, setTab] = useState<'mesas' | 'nueva' | 'catalogo' | 'qrs' | 'ajustes'>('mesas');
   const [venue, setVenue] = useState<Venue | null>(null);
@@ -56,7 +65,7 @@ export default function MeseroPage() {
   const [totalOnlyPesos, setTotalOnlyPesos] = useState('');
   const [submittingBill, setSubmittingBill] = useState(false);
 
-  // Agregar / Editar Platillos en Catálogo
+  // Agregar / Editar Platillos en Catálogo (solo Dueño)
   const [newItemName, setNewItemName] = useState('');
   const [newItemCat, setNewItemCat] = useState('Tacos');
   const [newItemPrice, setNewItemPrice] = useState('');
@@ -65,7 +74,7 @@ export default function MeseroPage() {
   const [editCat, setEditCat] = useState('');
   const [editPrice, setEditPrice] = useState('');
 
-  // Ajustes del local, Banco CoDi y Mesas
+  // Ajustes del local, Banco CoDi y Mesas (solo Dueño)
   const [venueNameInput, setVenueNameInput] = useState('');
   const [newPinInput, setNewPinInput] = useState('');
   const [savingVenue, setSavingVenue] = useState(false);
@@ -78,26 +87,41 @@ export default function MeseroPage() {
   const [newTableLabel, setNewTableLabel] = useState('');
   const [savingTable, setSavingTable] = useState(false);
 
-  const venueName = venue?.name || 'Mi Negocio';
-  const venueSlug = venue?.slug || 'los-carnales';
+  const venueName = venue?.name || waiterSession?.venueName || 'Mi Negocio';
+  const venueSlug = venue?.slug || waiterSession?.venueSlug || 'los-carnales';
 
-  const authHeaders = (tokenOverride?: string) => ({
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${tokenOverride ?? accessToken ?? ''}`,
-  });
+  const authHeaders = (tokenOverride?: string | null, waiterOverride?: WaiterSession | null) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const tok = tokenOverride !== undefined ? tokenOverride : accessToken;
+    const ws = waiterOverride !== undefined ? waiterOverride : waiterSession;
+    if (tok) {
+      headers.Authorization = `Bearer ${tok}`;
+    } else if (ws) {
+      headers['x-venue-slug'] = ws.venueSlug;
+      headers['x-staff-pin'] = ws.pin;
+    }
+    return headers;
+  };
 
-  const fetchDashboard = async (tokenOverride?: string) => {
+  const fetchDashboard = async (
+    tokenOverride?: string | null,
+    waiterOverride?: WaiterSession | null
+  ) => {
     setLoading(true);
     try {
       const res = await fetch('/api/menu', {
-        headers: authHeaders(tokenOverride),
+        headers: authHeaders(tokenOverride, waiterOverride),
       });
       if (res.status === 401 || res.status === 404) {
+        localStorage.removeItem('salda_waiter_session');
         router.replace('/login');
         return;
       }
       const data = await res.json();
       if (res.ok) {
+        if (data.role === 'owner' || data.role === 'waiter') {
+          setRole(data.role);
+        }
         setVenue(data.venue || null);
         setVenueNameInput(data.venue?.name || '');
         setMenuItems(data.menuItems || []);
@@ -122,31 +146,39 @@ export default function MeseroPage() {
     }
 
     supabasePublic.auth.getSession().then(({ data: { session } }) => {
-      if (!session) {
-        router.replace('/login');
+      if (session) {
+        setRole('owner');
+        setAccessToken(session.access_token);
+        setUserSubtitle(session.user.email || 'Administrador');
+        setCheckingAuth(false);
+        fetchDashboard(session.access_token, null);
         return;
       }
-      setAccessToken(session.access_token);
-      setUserEmail(session.user.email || '');
-      setCheckingAuth(false);
-      fetchDashboard(session.access_token);
-    });
 
-    const {
-      data: { subscription },
-    } = supabasePublic.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        router.replace('/login');
-      } else {
-        setAccessToken(session.access_token);
-      }
-    });
+      // Si no hay sesión de Dueño, revisar si hay sesión persistente de Mesero
+      try {
+        const raw = localStorage.getItem('salda_waiter_session');
+        if (raw) {
+          const parsed = JSON.parse(raw) as WaiterSession;
+          if (parsed.venueSlug && parsed.pin) {
+            setRole('waiter');
+            setWaiterSession(parsed);
+            setUserSubtitle('Turno Mesero');
+            setCheckingAuth(false);
+            fetchDashboard(null, parsed);
+            return;
+          }
+        }
+      } catch {}
 
-    return () => subscription.unsubscribe();
+      router.replace('/login');
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleLogout = async () => {
+    localStorage.removeItem('salda_waiter_session');
+    sessionStorage.removeItem('salda_staff_pin');
     await supabasePublic.auth.signOut();
     router.replace('/login');
   };
@@ -218,7 +250,7 @@ export default function MeseroPage() {
       setCart({});
       setTotalOnlyPesos('');
       setCustomTitle('');
-      router.push(`/mesa/${data.bill.id}`);
+      router.push(`/mesa/${data.bill.id}?from=mesero`);
     } finally {
       setSubmittingBill(false);
     }
@@ -241,7 +273,7 @@ export default function MeseroPage() {
         alert(data.error || 'No se pudo abrir la cuenta');
         return;
       }
-      router.push(`/mesa/${data.bill.id}`);
+      router.push(`/mesa/${data.bill.id}?from=mesero`);
     } finally {
       setSubmittingBill(false);
     }
@@ -430,6 +462,13 @@ export default function MeseroPage() {
   }
 
   const categories = Array.from(new Set(menuItems.map((m) => m.category)));
+  const availableTabs: { id: typeof tab; label: string }[] = [
+    { id: 'mesas', label: 'Mesas y Órdenes' },
+    { id: 'nueva', label: 'Abrir Cuenta (POS)' },
+    ...(role === 'owner' ? [{ id: 'catalogo' as const, label: 'Editar Menú' }] : []),
+    { id: 'qrs', label: 'QRs del Local' },
+    ...(role === 'owner' ? [{ id: 'ajustes' as const, label: 'Ajustes y Banco' }] : []),
+  ];
 
   return (
     <main className="min-h-screen bg-slate-50 pb-20 text-slate-900">
@@ -443,8 +482,25 @@ export default function MeseroPage() {
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <div>
-              <h1 className="text-base font-extrabold text-slate-900">{venueName}</h1>
-              <p className="text-xs text-slate-500">{userEmail}</p>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-extrabold text-slate-900">{venueName}</h1>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    role === 'owner'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {role === 'owner' ? (
+                    'Administrador'
+                  ) : (
+                    <>
+                      <ChefHat className="h-3 w-3" /> Mesero
+                    </>
+                  )}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">{userSubtitle}</p>
             </div>
           </div>
 
@@ -468,16 +524,10 @@ export default function MeseroPage() {
         </div>
 
         <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pb-2">
-          {[
-            { id: 'mesas', label: 'Mesas y Órdenes' },
-            { id: 'nueva', label: 'Abrir Cuenta (POS)' },
-            { id: 'catalogo', label: 'Editar Menú' },
-            { id: 'qrs', label: 'QRs del Local' },
-            { id: 'ajustes', label: 'Ajustes y Banco' },
-          ].map((t) => (
+          {availableTabs.map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id as typeof tab)}
+              onClick={() => setTab(t.id)}
               className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 tab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
@@ -533,7 +583,7 @@ export default function MeseroPage() {
                               {isSettled ? '¡100% Saldada!' : `Código #${active.short_code}`}
                             </p>
                             <Link
-                              href={`/mesa/${active.id}`}
+                              href={`/mesa/${active.id}?from=mesero`}
                               className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 py-2 text-xs font-bold text-white hover:bg-slate-800"
                             >
                               Ver cuenta <ExternalLink className="h-3.5 w-3.5" />
@@ -571,7 +621,7 @@ export default function MeseroPage() {
                   {activeBills.map((b) => (
                     <Link
                       key={b.id}
-                      href={`/mesa/${b.id}`}
+                      href={`/mesa/${b.id}?from=mesero`}
                       className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-400"
                     >
                       <div>
@@ -848,8 +898,8 @@ export default function MeseroPage() {
           </div>
         )}
 
-        {/* TAB 3: EDITAR CATÁLOGO */}
-        {tab === 'catalogo' && (
+        {/* TAB 3: EDITAR CATÁLOGO (SOLO DUEÑO) */}
+        {tab === 'catalogo' && role === 'owner' && (
           <div className="grid gap-6 md:grid-cols-2">
             <form
               onSubmit={handleAddMenuItem}
@@ -1046,9 +1096,20 @@ export default function MeseroPage() {
           </div>
         )}
 
-        {/* TAB 5: AJUSTES DEL LOCAL, BANCO Y MESAS */}
-        {tab === 'ajustes' && (
+        {/* TAB 5: AJUSTES DEL LOCAL, BANCO Y MESAS (SOLO DUEÑO) */}
+        {tab === 'ajustes' && role === 'owner' && (
           <div className="space-y-6">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs">
+              <p className="font-bold text-emerald-900">
+                Acceso rápido para tus meseros (sin darles tu contraseña de dueño):
+              </p>
+              <p className="mt-1 text-emerald-800">
+                Identificador: <strong>{venueSlug}</strong> · Enlace directo:{' '}
+                <span className="underline">{originUrl}/login?mesero={venueSlug}</span> (entran con
+                el PIN configurado abajo).
+              </p>
+            </div>
+
             <div className="grid gap-6 md:grid-cols-2">
               <form
                 onSubmit={handleUpdateVenueInfo}
@@ -1056,8 +1117,8 @@ export default function MeseroPage() {
               >
                 <h2 className="text-base font-bold text-slate-900">Datos del restaurante y PIN</h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  El PIN permite a tus meseros cobrar en efectivo o liberar mesas sin entrar a tu
-                  cuenta de administrador.
+                  El PIN permite a tus meseros iniciar su turno, cobrar en efectivo o liberar mesas
+                  sin acceso a menú ni cuenta bancaria.
                 </p>
 
                 <div className="mt-4 space-y-3">

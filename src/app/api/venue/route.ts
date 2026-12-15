@@ -10,20 +10,32 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabaseAdmin();
 
     // 1. Verificar PIN de mesero dentro de una mesa (no requiere login de dueño)
+    // 1. Verificar PIN de mesero (desde una mesa por billId o desde /login por venueSlug)
     if (action === 'verify-pin') {
       let expectedPin: string | null = null;
+      let venueName = '';
       if (billId) {
         const { data: bill } = await supabase
           .from('bills')
-          .select('venues(staff_pin)')
+          .select('venues(name, staff_pin)')
           .eq('id', billId)
           .single();
-        expectedPin = (bill?.venues as unknown as { staff_pin: string })?.staff_pin ?? null;
+        const v = bill?.venues as unknown as { name: string; staff_pin: string } | null;
+        expectedPin = v?.staff_pin ?? null;
+        venueName = v?.name ?? '';
+      } else if (body.venueSlug) {
+        const { data: v } = await supabase
+          .from('venues')
+          .select('name, staff_pin')
+          .eq('slug', String(body.venueSlug).trim())
+          .maybeSingle();
+        expectedPin = v?.staff_pin ?? null;
+        venueName = v?.name ?? '';
       }
       if (!expectedPin || !pin || pin !== expectedPin) {
-        return NextResponse.json({ error: 'PIN incorrecto' }, { status: 403 });
+        return NextResponse.json({ error: 'Negocio o PIN incorrecto' }, { status: 403 });
       }
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, venueName });
     }
 
     // Todas las demás acciones son exclusivas del dueño autenticado

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowLeft,
@@ -37,6 +37,9 @@ interface GroupedAvailable {
 
 export default function BillView({ billId }: { billId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const cameFromMesero = searchParams.get('from') === 'mesero';
+  const [venueSlug, setVenueSlug] = useState('');
 
   const [bill, setBill] = useState<Bill | null>(null);
   const [venueName, setVenueName] = useState('');
@@ -79,7 +82,19 @@ export default function BillView({ billId }: { billId: string }) {
    setBill(billRow as Bill);
    const v = billRow.venues as unknown as { name: string; slug: string };
    setVenueName(v?.name || 'Salda');
+   setVenueSlug(v?.slug || '');
    if (v?.slug) {
+     if (typeof window !== 'undefined') {
+       try {
+         const raw = localStorage.getItem('salda_waiter_session');
+         if (raw) {
+           const ws = JSON.parse(raw) as { venueSlug: string; pin: string };
+           if (ws.venueSlug === v.slug && ws.pin) {
+             setStaffPin(ws.pin);
+           }
+         }
+       } catch {}
+     }
      fetch(`/api/menu?venue=${encodeURIComponent(v.slug)}`)
        .then((r) => r.json())
        .then((d) => setMenuItems(d.menuItems || []))
@@ -416,7 +431,10 @@ export default function BillView({ billId }: { billId: string }) {
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <Link href="/" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+            <Link
+              href={cameFromMesero || staffPin ? '/mesero' : venueSlug ? `/ir/${venueSlug}` : '/'}
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            >
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <div>
@@ -440,7 +458,14 @@ export default function BillView({ billId }: { billId: string }) {
               <Share2 className="h-3.5 w-3.5" /> QR
             </button>
             <button
-              onClick={() => (staffPin ? setStaffPin(null) : setShowPinModal(true))}
+              onClick={() => {
+                if (staffPin) {
+                  sessionStorage.removeItem('salda_staff_pin');
+                  setStaffPin(null);
+                } else {
+                  setShowPinModal(true);
+                }
+              }}
               className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold ${
                 staffPin
                   ? 'bg-slate-900 text-white'

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { getAuthenticatedVenue } from '@/lib/auth';
+import { getStaffOrOwnerVenue } from '@/lib/auth';
 
 interface InputItem {
   name: string;
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
         .single();
       venue = data;
     } else {
-      const auth = await getAuthenticatedVenue(req);
+      const auth = await getStaffOrOwnerVenue(req);
       if (!auth) {
         return NextResponse.json({ error: 'Inicia sesión para abrir cuentas' }, { status: 401 });
       }
