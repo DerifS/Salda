@@ -1206,6 +1206,68 @@ const handleDeleteTable = async (tableId: string, label: string) => {
                 </button>
               </form>
             </div>
+          </div>
+
+            {/* Tarjeta 3: Administrar cantidad de mesas */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">
+                Mesas del local ({tables.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Agrega o quita mesas. Al agregar una mesa, su QR permanente aparece de inmediato en
+                la pestaña &quot;QRs del Local&quot;.
+              </p>
+
+              <form onSubmit={handleAddTable} className="mt-4 flex flex-wrap gap-2">
+                <input
+                  required
+                  maxLength={12}
+                  value={newTableNum}
+                  onChange={(e) => setNewTableNum(e.target.value.replace(/\s+/g, '-'))}
+                  placeholder="# o código (ej. 5 o Terraza)"
+                  className="w-48 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                />
+                <input
+                  value={newTableLabel}
+                  onChange={(e) => setNewTableLabel(e.target.value)}
+                  placeholder="Nombre visible opcional (ej. Mesa 5)"
+                  className="min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={savingTable}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  {savingTable ? 'Creando...' : 'Agregar mesa'}
+                </button>
+              </form>
+
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-4">
+                {tables.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">{t.label}</p>
+                      <p className="text-[11px] text-slate-500">
+                        /m/{t.table_number} · {t.active_bill_id ? 'Ocupada' : 'Libre'}
+                      </p>
+                    </div>
+                    {!t.active_bill_id && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTable(t.id, t.label)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="Eliminar mesa"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
