@@ -200,7 +200,7 @@ export default function HomePage() {
                 {['1', '2', '3', '4'].map((n) => (
                   <Link
                     key={n}
-                    href={`/m/${n}`}
+                    href={`/m/los-carnales/${n}`}
                     className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-center transition hover:border-emerald-400 hover:bg-emerald-50"
                   >
                     <span className="text-[11px] font-medium text-slate-500">Mesa</span>
@@ -213,7 +213,7 @@ export default function HomePage() {
                 className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
               >
                 <ChefHat className="h-4 w-4" />
-                Ir al Panel de Mesero / Abrir Mesa (PIN: 1234)
+                Ir al Panel de Negocios / Mesero (Login)
               </Link>
             </section>
           </div>

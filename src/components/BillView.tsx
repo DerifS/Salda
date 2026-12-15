@@ -76,10 +76,16 @@ export default function BillView({ billId }: { billId: string }) {
     ]);
 
     if (billRow) {
-      setBill(billRow as Bill);
-      const v = billRow.venues as unknown as { name: string; slug: string };
-      setVenueName(v?.name || 'Salda');
-    }
+   setBill(billRow as Bill);
+   const v = billRow.venues as unknown as { name: string; slug: string };
+   setVenueName(v?.name || 'Salda');
+   if (v?.slug) {
+     fetch(`/api/menu?venue=${encodeURIComponent(v.slug)}`)
+       .then((r) => r.json())
+       .then((d) => setMenuItems(d.menuItems || []))
+       .catch(() => {});
+   }
+ }
     setItems((itemRows as BillItem[]) || []);
     setPayments((payRows as Payment[]) || []);
     setLoading(false);
@@ -92,10 +98,6 @@ export default function BillView({ billId }: { billId: string }) {
     }
     loadBillData();
 
-    fetch('/api/menu')
-      .then((r) => r.json())
-      .then((d) => setMenuItems(d.menuItems || []))
-      .catch(() => {});
 
     const channel = supabasePublic
       .channel(`bill-live-${billId}`)
@@ -252,7 +254,7 @@ export default function BillView({ billId }: { billId: string }) {
       const res = await fetch('/api/venue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'verify-pin', pin: pinInput.trim() }),
+        body: JSON.stringify({ action: 'verify-pin', pin: pinInput.trim(), billId }),
       });
       if (res.ok) {
         sessionStorage.setItem('salda_staff_pin', pinInput.trim());

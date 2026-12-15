@@ -1,46 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { getAuthenticatedVenue } from '@/lib/auth';
 import { getPeyBankAccountStatus, registerPeyBankAccount } from '@/lib/pey';
 
-// Verificar PIN o consultar estado actual del banco en Pey
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const {
-      venueSlug = 'el-guero',
-      action,
-      pin,
-      name,
-      newPin,
-      holderName,
-      clabe,
-      entity,
-      taxId,
-    } = body;
-
+    const { action, pin, billId, name, newPin, holderName, clabe, entity, taxId } = body;
     const supabase = getSupabaseAdmin();
-    const { data: venue } = await supabase
-      .from('venues')
-      .select('*')
-      .eq('slug', venueSlug)
-      .single();
 
-    if (!venue) {
-      return NextResponse.json({ error: 'Negocio no encontrado' }, { status: 404 });
-    }
-
-    // 1. Verificar PIN contra Supabase (ya no hardcoded)
+    // 1. Verificar PIN de mesero dentro de una mesa (no requiere login de dueño)
     if (action === 'verify-pin') {
-      if (!pin || pin !== venue.staff_pin) {
+      let expectedPin: string | null = null;
+      if (billId) {
+        const { data: bill } = await supabase
+          .from('bills')
+          .select('venues(staff_pin)')
+          .eq('id', billId)
+          .single();
+        expectedPin = (bill?.venues as unknown as { staff_pin: string })?.staff_pin ?? null;
+      }
+      if (!expectedPin || !pin || pin !== expectedPin) {
         return NextResponse.json({ error: 'PIN incorrecto' }, { status: 403 });
       }
       return NextResponse.json({ ok: true });
     }
 
-    // Todas las demás acciones requieren PIN válido
-    if (!pin || pin !== venue.staff_pin) {
-      return NextResponse.json({ error: 'PIN de mesero incorrecto' }, { status: 403 });
+    // Todas las demás acciones son exclusivas del dueño autenticado
+    const auth = await getAuthenticatedVenue(req);
+    if (!auth) {
+      return NextResponse.json({ error: 'Sesión expirada o no autorizada' }, { status: 401 });
     }
+    const venue = auth.venue;
 
     // 2. Actualizar nombre del negocio o PIN
     if (action === 'update-info') {
@@ -58,7 +49,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, newPin: updates.staff_pin });
     }
 
-    // 3. Registrar cuenta bancaria (CLABE) directo en Pey para este restaurante
+    // 3. Registrar CLABE en Pey
     if (action === 'register-bank') {
       const result = await registerPeyBankAccount({
         alias: venue.name,
@@ -100,7 +91,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, status: statusRes.status });
     }
 
-    // 5. Agregar nueva mesa fija
+    // 5. Agregar mesa fija
     if (action === 'add-table') {
       const tableNumber = String(body.tableNumber ?? '').trim();
       const label = String(body.label ?? '').trim() || `Mesa ${tableNumber}`;
@@ -125,11 +116,7 @@ export async function POST(req: NextRequest) {
 
       const { data: table, error: insErr } = await supabase
         .from('tables')
-        .insert({
-          venue_id: venue.id,
-          table_number: tableNumber,
-          label,
-        })
+        .insert({ venue_id: venue.id, table_number: tableNumber, label })
         .select()
         .single();
 
@@ -139,13 +126,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, table });
     }
 
-    // 6. Eliminar mesa (solo si no tiene cuenta abierta)
+    // 6. Eliminar mesa libre
     if (action === 'delete-table') {
       const tableId = String(body.tableId ?? '').trim();
-      if (!tableId) {
-        return NextResponse.json({ error: 'Falta tableId' }, { status: 400 });
-      }
-
       const { data: table } = await supabase
         .from('tables')
         .select('id, active_bill_id')
