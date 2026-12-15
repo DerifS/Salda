@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { getAuthenticatedVenue } from '@/lib/auth';
 
 interface InputItem {
   name: string;
@@ -11,14 +12,12 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
-      venueSlug = 'el-guero',
       tableId,
       title,
       items,
       totalCents,
       isDemo,
     }: {
-      venueSlug?: string;
       tableId?: string;
       title?: string;
       items?: InputItem[];
@@ -27,19 +26,28 @@ export async function POST(req: NextRequest) {
     } = body;
 
     const supabase = getSupabaseAdmin();
+    let venue: { id: string; name: string } | null = null;
 
-    // 1. Obtener el negocio
-    const { data: venue, error: venueErr } = await supabase
-      .from('venues')
-      .select('id, name')
-      .eq('slug', venueSlug)
-      .single();
+    if (isDemo) {
+      // Demo pública de 1 clic en la Landing usa Taquería Los Carnales
+      const { data } = await supabase
+        .from('venues')
+        .select('id, name')
+        .eq('slug', 'los-carnales')
+        .single();
+      venue = data;
+    } else {
+      const auth = await getAuthenticatedVenue(req);
+      if (!auth) {
+        return NextResponse.json({ error: 'Inicia sesión para abrir cuentas' }, { status: 401 });
+      }
+      venue = { id: auth.venue.id, name: auth.venue.name };
+    }
 
-    if (venueErr || !venue) {
+    if (!venue) {
       return NextResponse.json({ error: 'Negocio no encontrado' }, { status: 404 });
     }
 
-    // 2. Si es mesa fija, verificar que exista y no tenga cuenta activa abierta
     let tableLabel = title?.trim();
     if (tableId) {
       const { data: table } = await supabase
@@ -61,16 +69,15 @@ export async function POST(req: NextRequest) {
       tableLabel = tableLabel || table.label;
     }
 
-    // 3. Generar código corto único de 3 dígitos (para Modo Taquería / Barra)
+    // Código corto único global entre órdenes abiertas
     const { data: activeBills } = await supabase
       .from('bills')
       .select('short_code')
-      .eq('venue_id', venue.id)
       .in('status', ['OPEN', 'SETTLED']);
 
     const usedCodes = new Set((activeBills ?? []).map((b) => b.short_code));
     let shortCode = '';
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) {
       const candidate = String(Math.floor(100 + Math.random() * 900));
       if (!usedCodes.has(candidate)) {
         shortCode = candidate;
@@ -79,12 +86,10 @@ export async function POST(req: NextRequest) {
     }
     if (!shortCode) shortCode = String(Math.floor(1000 + Math.random() * 9000));
 
-    // 4. Preparar los ítems a insertar
-    let itemsToInsert: { bill_id?: string; name: string; amount_cents: number }[] = [];
+    let itemsToInsert: { name: string; amount_cents: number }[] = [];
     let isTotalOnly = false;
 
     if (isDemo) {
-      // Cuenta instantánea para el jurado con montos de centavos reales para probar CoDi
       itemsToInsert = [
         { name: 'Taco al Pastor (Demo)', amount_cents: 1 },
         { name: 'Taco al Pastor (Demo)', amount_cents: 1 },
@@ -108,7 +113,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Agrega al menos un platillo o un monto total' }, { status: 400 });
     }
 
-    // 5. Crear la cuenta
     const { data: bill, error: billErr } = await supabase
       .from('bills')
       .insert({
@@ -126,7 +130,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No se pudo crear la cuenta' }, { status: 500 });
     }
 
-    // 6. Insertar ítems
     const { error: itemsErr } = await supabase
       .from('bill_items')
       .insert(itemsToInsert.map((it) => ({ ...it, bill_id: bill.id })));
@@ -135,12 +138,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Error guardando platillos' }, { status: 500 });
     }
 
-    // 7. Si es mesa fija, enlazar active_bill_id
     if (tableId) {
-      await supabase
-        .from('tables')
-        .update({ active_bill_id: bill.id })
-        .eq('id', tableId);
+      await supabase.from('tables').update({ active_bill_id: bill.id }).eq('id', tableId);
     }
 
     return NextResponse.json({ bill }, { status: 201 });

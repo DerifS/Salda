@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { getAuthenticatedVenue } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
-  const venueSlug = req.nextUrl.searchParams.get('venue') || 'el-guero';
   const supabase = getSupabaseAdmin();
+  const auth = await getAuthenticatedVenue(req);
 
-  const { data: venue, error } = await supabase
-    .from('venues')
-    .select('id, slug, name, pey_bank_account_id, pey_bank_status, bank_clabe_last4')
-    .eq('slug', venueSlug)
-    .single();
+  let venue = auth?.venue ?? null;
 
-  if (error || !venue) {
+  // Si no hay sesión (ej. BillView cargando catálogo público para "Otra ronda"), buscar por slug
+  if (!venue) {
+    const venueSlug = req.nextUrl.searchParams.get('venue');
+    if (!venueSlug) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+    const { data } = await supabase.from('venues').select('*').eq('slug', venueSlug).single();
+    venue = data;
+  }
+
+  if (!venue) {
     return NextResponse.json({ error: 'Negocio no encontrado' }, { status: 404 });
   }
 
@@ -37,7 +44,14 @@ export async function GET(req: NextRequest) {
   ]);
 
   return NextResponse.json({
-    venue,
+    venue: {
+      id: venue.id,
+      slug: venue.slug,
+      name: venue.name,
+      pey_bank_account_id: venue.pey_bank_account_id,
+      pey_bank_status: venue.pey_bank_status,
+      bank_clabe_last4: venue.bank_clabe_last4,
+    },
     menuItems: menuItems ?? [],
     tables: tables ?? [],
     activeBills: activeBills ?? [],
@@ -45,40 +59,22 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  try {
-    const {
-      venueSlug = 'el-guero',
-      name,
-      category = 'General',
-      priceCents,
-      staffPin,
-    }: {
-      venueSlug?: string;
-      name: string;
-      category?: string;
-      priceCents: number;
-      staffPin: string;
-    } = await req.json();
+  const auth = await getAuthenticatedVenue(req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Inicia sesión para editar tu menú' }, { status: 401 });
+  }
 
+  try {
+    const { name, category = 'General', priceCents } = await req.json();
     if (!name?.trim() || !priceCents || priceCents < 1) {
       return NextResponse.json({ error: 'Nombre y precio válido requeridos' }, { status: 400 });
     }
 
     const supabase = getSupabaseAdmin();
-    const { data: venue } = await supabase
-      .from('venues')
-      .select('id, staff_pin')
-      .eq('slug', venueSlug)
-      .single();
-
-    if (!venue || staffPin !== venue.staff_pin) {
-      return NextResponse.json({ error: 'PIN de mesero incorrecto' }, { status: 403 });
-    }
-
     const { data: item, error } = await supabase
       .from('menu_items')
       .insert({
-        venue_id: venue.id,
+        venue_id: auth.venue.id,
         name: name.trim(),
         category: category.trim() || 'General',
         price_cents: Math.round(priceCents),
@@ -89,7 +85,6 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ error: 'No se pudo guardar el platillo' }, { status: 500 });
     }
-
     return NextResponse.json({ item }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Error creando platillo' }, { status: 500 });
@@ -97,38 +92,18 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  try {
-    const {
-      id,
-      venueSlug = 'el-guero',
-      name,
-      category,
-      priceCents,
-      staffPin,
-    }: {
-      id: string;
-      venueSlug?: string;
-      name: string;
-      category: string;
-      priceCents: number;
-      staffPin: string;
-    } = await req.json();
+  const auth = await getAuthenticatedVenue(req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Inicia sesión para editar tu menú' }, { status: 401 });
+  }
 
+  try {
+    const { id, name, category, priceCents } = await req.json();
     if (!id || !name?.trim() || !priceCents || priceCents < 1) {
       return NextResponse.json({ error: 'Datos inválidos para editar' }, { status: 400 });
     }
 
     const supabase = getSupabaseAdmin();
-    const { data: venue } = await supabase
-      .from('venues')
-      .select('id, staff_pin')
-      .eq('slug', venueSlug)
-      .single();
-
-    if (!venue || staffPin !== venue.staff_pin) {
-      return NextResponse.json({ error: 'PIN de mesero incorrecto' }, { status: 403 });
-    }
-
     const { data: item, error } = await supabase
       .from('menu_items')
       .update({
@@ -137,14 +112,13 @@ export async function PATCH(req: NextRequest) {
         price_cents: Math.round(priceCents),
       })
       .eq('id', id)
-      .eq('venue_id', venue.id)
+      .eq('venue_id', auth.venue.id)
       .select()
       .single();
 
     if (error) {
       return NextResponse.json({ error: 'No se pudo actualizar el platillo' }, { status: 500 });
     }
-
     return NextResponse.json({ item });
   } catch {
     return NextResponse.json({ error: 'Error editando platillo' }, { status: 500 });
@@ -152,30 +126,22 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const itemId = req.nextUrl.searchParams.get('id');
-  const staffPin = req.nextUrl.searchParams.get('pin');
-  const venueSlug = req.nextUrl.searchParams.get('venue') || 'el-guero';
+  const auth = await getAuthenticatedVenue(req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Inicia sesión para editar tu menú' }, { status: 401 });
+  }
 
-  if (!itemId || !staffPin) {
-    return NextResponse.json({ error: 'Faltan parámetros' }, { status: 400 });
+  const itemId = req.nextUrl.searchParams.get('id');
+  if (!itemId) {
+    return NextResponse.json({ error: 'Falta id' }, { status: 400 });
   }
 
   const supabase = getSupabaseAdmin();
-  const { data: venue } = await supabase
-    .from('venues')
-    .select('id, staff_pin')
-    .eq('slug', venueSlug)
-    .single();
-
-  if (!venue || staffPin !== venue.staff_pin) {
-    return NextResponse.json({ error: 'PIN de mesero incorrecto' }, { status: 403 });
-  }
-
   await supabase
     .from('menu_items')
     .update({ is_active: false })
     .eq('id', itemId)
-    .eq('venue_id', venue.id);
+    .eq('venue_id', auth.venue.id);
 
   return NextResponse.json({ ok: true });
 }

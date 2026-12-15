@@ -263,6 +263,7 @@ export async function POST(req: NextRequest) {
           concept,
           numRef: bill.short_code ?? undefined,
           metadata,
+          bankAccountId,
         });
         await supabase
           .from('payments')
@@ -282,6 +283,7 @@ export async function POST(req: NextRequest) {
           concept,
           numRef: bill.short_code ?? undefined,
           metadata,
+          bankAccountId,
         });
         return NextResponse.json({ payment });
       }

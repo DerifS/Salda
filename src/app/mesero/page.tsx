@@ -14,13 +14,14 @@ import {
   Hash,
   ExternalLink,
   CheckCircle2,
-  Lock,
   Pencil,
   Check,
   X,
   Building2,
   RefreshCw,
+  LogOut,
 } from 'lucide-react';
+import { supabasePublic } from '@/lib/supabase';
 import { formatMxn, MenuItem, RestaurantTable, Venue } from '@/lib/types';
 import TicketScanner, { ScannedItem } from '@/components/TicketScanner';
 
@@ -34,10 +35,9 @@ interface ActiveBillSummary {
 
 export default function MeseroPage() {
   const router = useRouter();
-  const [pinInput, setPinInput] = useState('');
-  const [unlockedPin, setUnlockedPin] = useState<string | null>(null);
-  const [pinError, setPinError] = useState('');
-  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState('');
 
   const [tab, setTab] = useState<'mesas' | 'nueva' | 'catalogo' | 'qrs' | 'ajustes'>('mesas');
   const [venue, setVenue] = useState<Venue | null>(null);
@@ -65,7 +65,7 @@ export default function MeseroPage() {
   const [editCat, setEditCat] = useState('');
   const [editPrice, setEditPrice] = useState('');
 
-  // Ajustes del local y Banco CoDi
+  // Ajustes del local, Banco CoDi y Mesas
   const [venueNameInput, setVenueNameInput] = useState('');
   const [newPinInput, setNewPinInput] = useState('');
   const [savingVenue, setSavingVenue] = useState(false);
@@ -74,23 +74,41 @@ export default function MeseroPage() {
   const [entityType, setEntityType] = useState<'PERSON' | 'BUSINESS'>('PERSON');
   const [taxId, setTaxId] = useState('');
   const [savingBank, setSavingBank] = useState(false);
+  const [newTableNum, setNewTableNum] = useState('');
+  const [newTableLabel, setNewTableLabel] = useState('');
+  const [savingTable, setSavingTable] = useState(false);
 
-  const venueName = venue?.name || 'Taquería El Güero';
+  const venueName = venue?.name || 'Mi Negocio';
+  const venueSlug = venue?.slug || 'los-carnales';
 
-  const fetchDashboard = async () => {
+  const authHeaders = (tokenOverride?: string) => ({
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${tokenOverride ?? accessToken ?? ''}`,
+  });
+
+  const fetchDashboard = async (tokenOverride?: string) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/menu');
+      const res = await fetch('/api/menu', {
+        headers: authHeaders(tokenOverride),
+      });
+      if (res.status === 401 || res.status === 404) {
+        router.replace('/login');
+        return;
+      }
       const data = await res.json();
       if (res.ok) {
         setVenue(data.venue || null);
-        setVenueNameInput(data.venue?.name || 'Taquería El Güero');
+        setVenueNameInput(data.venue?.name || '');
         setMenuItems(data.menuItems || []);
-        setTables(data.tables || []);
+        const sortedTables = [...(data.tables || [])].sort((a, b) =>
+          a.table_number.localeCompare(b.table_number, undefined, { numeric: true })
+        );
+        setTables(sortedTables);
         setActiveBills(data.activeBills || []);
-        const firstFree = (data.tables || []).find((t: RestaurantTable) => !t.active_bill_id);
-        if (firstFree && !selectedTableId) {
-          setSelectedTableId(firstFree.id);
+        const firstFree = sortedTables.find((t: RestaurantTable) => !t.active_bill_id);
+        if (firstFree) {
+          setSelectedTableId((prev) => prev || firstFree.id);
         }
       }
     } finally {
@@ -101,34 +119,36 @@ export default function MeseroPage() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setOriginUrl(window.location.origin);
-      const savedPin = sessionStorage.getItem('salda_staff_pin');
-      if (savedPin) setUnlockedPin(savedPin);
     }
-    fetchDashboard();
+
+    supabasePublic.auth.getSession().then(({ data: { session } }) => {
+      if (!session) {
+        router.replace('/login');
+        return;
+      }
+      setAccessToken(session.access_token);
+      setUserEmail(session.user.email || '');
+      setCheckingAuth(false);
+      fetchDashboard(session.access_token);
+    });
+
+    const {
+      data: { subscription },
+    } = supabasePublic.auth.onAuthStateChange((_event, session) => {
+      if (!session) {
+        router.replace('/login');
+      } else {
+        setAccessToken(session.access_token);
+      }
+    });
+
+    return () => subscription.unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleUnlock = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinError('');
-    setVerifyingPin(true);
-    try {
-      const res = await fetch('/api/venue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'verify-pin', pin: pinInput.trim() }),
-      });
-      if (res.ok) {
-        sessionStorage.setItem('salda_staff_pin', pinInput.trim());
-        setUnlockedPin(pinInput.trim());
-      } else {
-        setPinError('PIN incorrecto (PIN inicial de demo: 1234)');
-      }
-    } catch {
-      setPinError('Error de conexión');
-    } finally {
-      setVerifyingPin(false);
-    }
+  const handleLogout = async () => {
+    await supabasePublic.auth.signOut();
+    router.replace('/login');
   };
 
   const adjustCart = (itemId: string, delta: number) => {
@@ -186,7 +206,7 @@ export default function MeseroPage() {
 
       const res = await fetch('/api/bills', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -209,7 +229,7 @@ export default function MeseroPage() {
     try {
       const res = await fetch('/api/bills', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({
           tableId: targetType === 'table' ? selectedTableId : undefined,
           title: customTitle.trim() || undefined,
@@ -234,12 +254,11 @@ export default function MeseroPage() {
 
     const res = await fetch('/api/menu', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({
         name: newItemName.trim(),
         category: newItemCat.trim() || 'General',
         priceCents,
-        staffPin: unlockedPin,
       }),
     });
     if (res.ok) {
@@ -267,13 +286,12 @@ export default function MeseroPage() {
     }
     const res = await fetch('/api/menu', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({
         id,
         name: editName.trim(),
         category: editCat.trim() || 'General',
         priceCents,
-        staffPin: unlockedPin,
       }),
     });
     if (res.ok) {
@@ -286,7 +304,10 @@ export default function MeseroPage() {
   };
 
   const handleDeleteMenuItem = async (id: string) => {
-    const res = await fetch(`/api/menu?id=${id}&pin=${unlockedPin}`, { method: 'DELETE' });
+    const res = await fetch(`/api/menu?id=${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
     if (res.ok) fetchDashboard();
   };
 
@@ -296,10 +317,9 @@ export default function MeseroPage() {
     try {
       const res = await fetch('/api/venue', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({
           action: 'update-info',
-          pin: unlockedPin,
           name: venueNameInput.trim(),
           newPin: newPinInput.trim() || undefined,
         }),
@@ -309,11 +329,7 @@ export default function MeseroPage() {
         alert(data.error || 'No se pudo guardar');
         return;
       }
-      if (data.newPin) {
-        sessionStorage.setItem('salda_staff_pin', data.newPin);
-        setUnlockedPin(data.newPin);
-        setNewPinInput('');
-      }
+      if (data.newPin) setNewPinInput('');
       alert('Datos del restaurante actualizados');
       fetchDashboard();
     } finally {
@@ -327,10 +343,9 @@ export default function MeseroPage() {
     try {
       const res = await fetch('/api/venue', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({
           action: 'register-bank',
-          pin: unlockedPin,
           holderName,
           clabe,
           entity: entityType,
@@ -355,55 +370,61 @@ export default function MeseroPage() {
   const handleRefreshBankStatus = async () => {
     const res = await fetch('/api/venue', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'refresh-bank-status', pin: unlockedPin }),
+      headers: authHeaders(),
+      body: JSON.stringify({ action: 'refresh-bank-status' }),
     });
     if (res.ok) fetchDashboard();
   };
 
-  if (!unlockedPin) {
+  const handleAddTable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTableNum.trim()) return;
+    setSavingTable(true);
+    try {
+      const res = await fetch('/api/venue', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          action: 'add-table',
+          tableNumber: newTableNum.trim(),
+          label: newTableLabel.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'No se pudo agregar la mesa');
+        return;
+      }
+      setNewTableNum('');
+      setNewTableLabel('');
+      fetchDashboard();
+    } finally {
+      setSavingTable(false);
+    }
+  };
+
+  const handleDeleteTable = async (tableId: string, label: string) => {
+    if (!confirm(`¿Eliminar ${label}?`)) return;
+    const res = await fetch('/api/venue', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        action: 'delete-table',
+        tableId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || 'No se pudo eliminar');
+    } else {
+      fetchDashboard();
+    }
+  };
+
+  if (checkingAuth) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <form
-          onSubmit={handleUnlock}
-          className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-        >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white">
-            <Lock className="h-6 w-6" />
-          </div>
-          <h1 className="mt-4 text-center text-xl font-bold text-slate-900">Panel de Mesero</h1>
-          <p className="mt-1 text-center text-sm text-slate-500">
-            Ingresa el PIN del restaurante para administrar mesas, menú y cobros en efectivo.
-          </p>
-          <p className="mt-2 rounded-lg bg-emerald-50 py-1.5 text-center text-xs font-semibold text-emerald-700">
-            PIN inicial de prueba: 1234
-          </p>
-
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            placeholder="••••"
-            className="mt-4 w-full rounded-xl border border-slate-300 px-4 py-3 text-center text-2xl font-bold tracking-[0.4em] focus:border-emerald-500 focus:outline-none"
-          />
-          {pinError && <p className="mt-2 text-center text-xs text-rose-600">{pinError}</p>}
-
-          <button
-            type="submit"
-            disabled={verifyingPin}
-            className="mt-4 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800"
-          >
-            {verifyingPin ? 'Verificando...' : 'Entrar al panel'}
-          </button>
-          <Link
-            href="/"
-            className="mt-3 block text-center text-xs font-semibold text-slate-500 hover:text-slate-800"
-          >
-            ← Volver al inicio
-          </Link>
-        </form>
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        Verificando sesión...
       </main>
     );
   }
@@ -423,17 +444,27 @@ export default function MeseroPage() {
             </Link>
             <div>
               <h1 className="text-base font-extrabold text-slate-900">{venueName}</h1>
-              <p className="text-xs text-slate-500">Panel de Mesero y Caja</p>
+              <p className="text-xs text-slate-500">{userEmail}</p>
             </div>
           </div>
 
-          <button
-            onClick={() => setTab('nueva')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-          >
-            <Plus className="h-4 w-4" />
-            Nueva cuenta
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setTab('nueva')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              <Plus className="h-4 w-4" />
+              Nueva cuenta
+            </button>
+            <button
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
+              title="Cerrar sesión"
+            >
+              <LogOut className="h-4 w-4" />
+              Salir
+            </button>
+          </div>
         </div>
 
         <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pb-2">
@@ -569,7 +600,7 @@ export default function MeseroPage() {
           </div>
         )}
 
-        {/* TAB 2: ABRIR NUEVA CUENTA (POS / ESCÁNER / SOLO TOTAL) */}
+        {/* TAB 2: ABRIR NUEVA CUENTA */}
         {tab === 'nueva' && (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-4 lg:col-span-2">
@@ -817,7 +848,7 @@ export default function MeseroPage() {
           </div>
         )}
 
-        {/* TAB 3: EDITAR CATÁLOGO (AGREGAR, EDITAR Y QUITAR) */}
+        {/* TAB 3: EDITAR CATÁLOGO */}
         {tab === 'catalogo' && (
           <div className="grid gap-6 md:grid-cols-2">
             <form
@@ -956,9 +987,9 @@ export default function MeseroPage() {
           <div>
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-slate-900">QRs fijos del restaurante</h2>
+                <h2 className="text-base font-bold text-slate-900">QRs fijos de {venueName}</h2>
                 <p className="text-xs text-slate-500">
-                  Imprime y pega estos códigos. Nunca cambian aunque cambien los clientes.
+                  Imprime y pega estos códigos exclusivos de tu negocio. Nunca cambian.
                 </p>
               </div>
               <button
@@ -976,12 +1007,18 @@ export default function MeseroPage() {
                 </span>
                 <h3 className="mt-2 text-lg font-extrabold">{venueName}</h3>
                 <p className="mb-3 text-xs text-slate-500">Escanea e ingresa tu # de orden</p>
-                <QRCodeSVG value={originUrl} size={150} />
-                <p className="mt-3 text-[11px] font-semibold text-slate-400">{originUrl}</p>
+                <QRCodeSVG value={`${originUrl}/ir/${venueSlug}`} size={150} />
+                <Link
+                  href={`/ir/${venueSlug}`}
+                  target="_blank"
+                  className="mt-3 inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                >
+                  Abrir teclado de barra <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
               </div>
 
               {tables.map((t) => {
-                const tableUrl = `${originUrl}/m/${t.table_number}`;
+                const tableUrl = `${originUrl}/m/${venueSlug}/${t.table_number}`;
                 return (
                   <div
                     key={t.id}
@@ -995,7 +1032,13 @@ export default function MeseroPage() {
                       Escanea para dividir y pagar con CoDi
                     </p>
                     <QRCodeSVG value={tableUrl} size={150} />
-                    <p className="mt-3 text-[11px] font-semibold text-slate-400">{tableUrl}</p>
+                    <Link
+                      href={`/m/${venueSlug}/${t.table_number}`}
+                      target="_blank"
+                      className="mt-3 inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                    >
+                      Abrir {t.label} <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
                   </div>
                 );
               })}
@@ -1003,157 +1046,215 @@ export default function MeseroPage() {
           </div>
         )}
 
-        {/* TAB 5: AJUSTES DEL LOCAL Y CUENTA BANCARIA CODI */}
+        {/* TAB 5: AJUSTES DEL LOCAL, BANCO Y MESAS */}
         {tab === 'ajustes' && (
-          <div className="grid gap-6 md:grid-cols-2">
-            {/* Datos del restaurante y PIN */}
-            <form
-              onSubmit={handleUpdateVenueInfo}
-              className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-            >
-              <h2 className="text-base font-bold text-slate-900">Datos del restaurante y PIN</h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Personaliza el nombre que ven tus clientes y cambia tu PIN de mesero.
-              </p>
+          <div className="space-y-6">
+            <div className="grid gap-6 md:grid-cols-2">
+              <form
+                onSubmit={handleUpdateVenueInfo}
+                className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                <h2 className="text-base font-bold text-slate-900">Datos del restaurante y PIN</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  El PIN permite a tus meseros cobrar en efectivo o liberar mesas sin entrar a tu
+                  cuenta de administrador.
+                </p>
 
-              <div className="mt-4 space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">
-                    Nombre del restaurante / negocio
-                  </label>
-                  <input
-                    required
-                    value={venueNameInput}
-                    onChange={(e) => setVenueNameInput(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">
-                    Nuevo PIN de mesero (opcional, 4 a 6 dígitos)
-                  </label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={newPinInput}
-                    onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, ''))}
-                    placeholder="Dejar vacío para mantener el actual"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={savingVenue}
-                  className="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
-                >
-                  {savingVenue ? 'Guardando...' : 'Guardar cambios'}
-                </button>
-              </div>
-            </form>
-
-            {/* Registro directo de CLABE en Pey */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
-                    <Building2 className="h-4 w-4 text-emerald-600" />
-                    Cuenta bancaria destino (CoDi)
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Conecta la CLABE del comercio vía Pey (<code className="text-[11px]">/bank-account</code>) para recibir los pagos directo sin intermediarios.
-                  </p>
-                </div>
-              </div>
-
-              {venue?.pey_bank_account_id && (
-                <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div className="mt-4 space-y-3">
                   <div>
-                    <span className="font-semibold text-slate-600">
-                      CLABE terminación ****{venue.bank_clabe_last4}
-                    </span>
-                    <span
-                      className={`ml-2 rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                        venue.pey_bank_status === 'ACTIVE'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {venue.pey_bank_status}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRefreshBankStatus}
-                    className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Verificar
-                  </button>
-                </div>
-              )}
-
-              <form onSubmit={handleRegisterBank} className="mt-4 space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">
-                    Nombre completo del titular o Razón Social
-                  </label>
-                  <input
-                    required
-                    value={holderName}
-                    onChange={(e) => setHolderName(e.target.value)}
-                    placeholder="Ej. Taquería El Güero SA de CV"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600">Tipo</label>
-                    <select
-                      value={entityType}
-                      onChange={(e) => setEntityType(e.target.value as 'PERSON' | 'BUSINESS')}
-                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                    >
-                      <option value="PERSON">Persona Física</option>
-                      <option value="BUSINESS">Empresa (Moral)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600">RFC (Opcional)</label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Nombre del restaurante / negocio
+                    </label>
                     <input
-                      value={taxId}
-                      onChange={(e) => setTaxId(e.target.value.toUpperCase())}
-                      placeholder="XAXX010101000"
+                      required
+                      value={venueNameInput}
+                      onChange={(e) => setVenueNameInput(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Nuevo PIN de mesero (opcional, 4 a 6 dígitos)
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={newPinInput}
+                      onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, ''))}
+                      placeholder="Dejar vacío para mantener el actual"
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                     />
                   </div>
+                  <button
+                    type="submit"
+                    disabled={savingVenue}
+                    className="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
+                  >
+                    {savingVenue ? 'Guardando...' : 'Guardar cambios'}
+                  </button>
                 </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">
-                    CLABE Interbancaria (18 dígitos)
-                  </label>
-                  <input
-                    required
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={18}
-                    value={clabe}
-                    onChange={(e) => setClabe(e.target.value.replace(/\D/g, ''))}
-                    placeholder="18 dígitos SPEI"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold tracking-wider"
-                  />
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Nota: Banxico tarda hasta 5 días hábiles en activar una CLABE nueva. Mientras está
-                  en validación, Salda sigue operando con la cuenta activa de respaldo.
+              </form>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
+                  <Building2 className="h-4 w-4 text-emerald-600" />
+                  Cuenta bancaria destino (CoDi)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Conecta la CLABE de tu comercio vía Pey (<code className="text-[11px]">/bank-account</code>) para recibir los pagos directo sin intermediarios.
                 </p>
+
+                {venue?.pey_bank_account_id && (
+                  <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div>
+                      <span className="font-semibold text-slate-600">
+                        CLABE terminación ****{venue.bank_clabe_last4}
+                      </span>
+                      <span
+                        className={`ml-2 rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                          venue.pey_bank_status === 'ACTIVE'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {venue.pey_bank_status}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRefreshBankStatus}
+                      className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Verificar
+                    </button>
+                  </div>
+                )}
+
+                <form onSubmit={handleRegisterBank} className="mt-4 space-y-3">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Nombre completo del titular o Razón Social
+                    </label>
+                    <input
+                      required
+                      value={holderName}
+                      onChange={(e) => setHolderName(e.target.value)}
+                      placeholder="Ej. Taquería Los Carnales SA de CV"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600">Tipo</label>
+                      <select
+                        value={entityType}
+                        onChange={(e) => setEntityType(e.target.value as 'PERSON' | 'BUSINESS')}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      >
+                        <option value="PERSON">Persona Física</option>
+                        <option value="BUSINESS">Empresa (Moral)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600">RFC (Opcional)</label>
+                      <input
+                        value={taxId}
+                        onChange={(e) => setTaxId(e.target.value.toUpperCase())}
+                        placeholder="XAXX010101000"
+                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      CLABE Interbancaria (18 dígitos)
+                    </label>
+                    <input
+                      required
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={18}
+                      value={clabe}
+                      onChange={(e) => setClabe(e.target.value.replace(/\D/g, ''))}
+                      placeholder="18 dígitos SPEI"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold tracking-wider"
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Nota: Banxico tarda hasta 5 días hábiles en activar una CLABE nueva. Mientras
+                    está en validación, Salda sigue operando con la cuenta activa de respaldo.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={savingBank}
+                    className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+                  >
+                    {savingBank ? 'Conectando con Pey...' : 'Registrar CLABE en Pey'}
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">
+                Mesas del local ({tables.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Agrega o quita mesas. Al agregar una mesa, su QR permanente aparece de inmediato en
+                la pestaña &quot;QRs del Local&quot;.
+              </p>
+
+              <form onSubmit={handleAddTable} className="mt-4 flex flex-wrap gap-2">
+                <input
+                  required
+                  maxLength={12}
+                  value={newTableNum}
+                  onChange={(e) => setNewTableNum(e.target.value.replace(/\s+/g, '-'))}
+                  placeholder="# o código (ej. 5 o Terraza)"
+                  className="w-48 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                />
+                <input
+                  value={newTableLabel}
+                  onChange={(e) => setNewTableLabel(e.target.value)}
+                  placeholder="Nombre visible opcional (ej. Mesa 5)"
+                  className="min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
                 <button
                   type="submit"
-                  disabled={savingBank}
-                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+                  disabled={savingTable}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {savingBank ? 'Conectando con Pey...' : 'Registrar CLABE en Pey'}
+                  <Plus className="h-4 w-4" />
+                  {savingTable ? 'Creando...' : 'Agregar mesa'}
                 </button>
               </form>
+
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-4">
+                {tables.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">{t.label}</p>
+                      <p className="text-[11px] text-slate-500">
+                        /m/{venueSlug}/{t.table_number} · {t.active_bill_id ? 'Ocupada' : 'Libre'}
+                      </p>
+                    </div>
+                    {!t.active_bill_id && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTable(t.id, t.label)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="Eliminar mesa"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
