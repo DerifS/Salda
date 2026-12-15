@@ -5,10 +5,10 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Utensils, RefreshCw, ChefHat } from 'lucide-react';
 
-function FixedTableContent() {
-  const params = useParams<{ tableNumber: string }>();
+function MultiVenueTableContent() {
+  const params = useParams<{ slug: string; tableNumber: string }>();
   const router = useRouter();
-  const tableNumber = params.tableNumber;
+  const { slug, tableNumber } = params;
 
   const [status, setStatus] = useState<'loading' | 'empty' | 'error'>('loading');
   const [tableLabel, setTableLabel] = useState(`Mesa ${tableNumber}`);
@@ -17,7 +17,9 @@ function FixedTableContent() {
   const checkTable = async () => {
     setStatus('loading');
     try {
-      const res = await fetch(`/api/bills/lookup?table=${encodeURIComponent(tableNumber)}`);
+      const res = await fetch(
+        `/api/bills/lookup?table=${encodeURIComponent(tableNumber)}&venue=${encodeURIComponent(slug)}`
+      );
       const data = await res.json();
       if (!res.ok) {
         setStatus('error');
@@ -39,7 +41,7 @@ function FixedTableContent() {
   useEffect(() => {
     checkTable();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tableNumber]);
+  }, [slug, tableNumber]);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
@@ -78,7 +80,7 @@ function FixedTableContent() {
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <ChefHat className="h-4 w-4" />
-                Soy mesero (Abrir cuenta aquí)
+                Soy mesero (Iniciar sesión)
               </Link>
             </div>
           </>
@@ -87,9 +89,6 @@ function FixedTableContent() {
         {status === 'error' && (
           <>
             <h1 className="mt-4 text-xl font-bold text-slate-900">Mesa no encontrada</h1>
-            <p className="mt-2 text-sm text-slate-500">
-              Verifica el código QR o regresa al inicio.
-            </p>
             <Link
               href="/"
               className="mt-5 inline-block rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
@@ -103,10 +102,10 @@ function FixedTableContent() {
   );
 }
 
-export default function FixedTablePage() {
+export default function MultiVenueTablePage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
-      <FixedTableContent />
+      <MultiVenueTableContent />
     </Suspense>
   );
 }
