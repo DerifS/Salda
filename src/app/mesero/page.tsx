@@ -1008,9 +1008,13 @@ export default function MeseroPage() {
                 <h3 className="mt-2 text-lg font-extrabold">{venueName}</h3>
                 <p className="mb-3 text-xs text-slate-500">Escanea e ingresa tu # de orden</p>
                 <QRCodeSVG value={`${originUrl}/ir/${venueSlug}`} size={150} />
-                <p className="mt-3 text-[11px] font-semibold text-slate-400">
-                  {originUrl}/ir/{venueSlug}
-                </p>
+                <Link
+                  href={`/ir/${venueSlug}`}
+                  target="_blank"
+                  className="mt-3 inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                >
+                  Abrir teclado de barra <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
               </div>
 
               {tables.map((t) => {
@@ -1028,7 +1032,13 @@ export default function MeseroPage() {
                       Escanea para dividir y pagar con CoDi
                     </p>
                     <QRCodeSVG value={tableUrl} size={150} />
-                    <p className="mt-3 text-[11px] font-semibold text-slate-400">{tableUrl}</p>
+                    <Link
+                      href={`/m/${venueSlug}/${t.table_number}`}
+                      target="_blank"
+                      className="mt-3 inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                    >
+                      Abrir {t.label} <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
                   </div>
                 );
               })}

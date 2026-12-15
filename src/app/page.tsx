@@ -3,47 +3,18 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Sparkles, ArrowRight, ChefHat, QrCode, Delete } from 'lucide-react';
+import {
+  Sparkles,
+  ArrowRight,
+  Store,
+  QrCode,
+  Smartphone,
+  CheckCircle2,
+} from 'lucide-react';
 
 export default function HomePage() {
   const router = useRouter();
-  const [code, setCode] = useState('');
-  const [lookupError, setLookupError] = useState('');
-  const [searching, setSearching] = useState(false);
   const [creatingDemo, setCreatingDemo] = useState(false);
-
-  const handleDigit = (d: string) => {
-    setLookupError('');
-    if (code.length < 4) {
-      const next = code + d;
-      setCode(next);
-    }
-  };
-
-  const handleBackspace = () => {
-    setLookupError('');
-    setCode((prev) => prev.slice(0, -1));
-  };
-
-  const handleLookup = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!code.trim()) return;
-    setSearching(true);
-    setLookupError('');
-    try {
-      const res = await fetch(`/api/bills/lookup?code=${encodeURIComponent(code.trim())}`);
-      const data = await res.json();
-      if (!res.ok || !data.billId) {
-        setLookupError(data.error || 'No encontramos esa orden abierta');
-      } else {
-        router.push(`/mesa/${data.billId}`);
-      }
-    } catch {
-      setLookupError('Error de conexión al buscar orden');
-    } finally {
-      setSearching(false);
-    }
-  };
 
   const handleCreateDemo = async () => {
     setCreatingDemo(true);
@@ -84,139 +55,107 @@ export default function HomePage() {
           </div>
 
           <Link
-            href="/mesero"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+            href="/login"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white transition hover:bg-slate-800"
           >
-            <ChefHat className="h-4 w-4 text-emerald-600" />
-            Panel Mesero
+            <Store className="h-4 w-4 text-emerald-400" />
+            Acceso Negocios
           </Link>
         </div>
       </header>
 
-      <div className="mx-auto max-w-5xl px-4 py-8 md:py-12">
+      <div className="mx-auto max-w-5xl px-4 py-10 md:py-16">
         {/* Hero */}
-        <div className="mx-auto max-w-2xl text-center">
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            Divide la cuenta y paga tu parte al instante con{' '}
+        <div className="mx-auto max-w-3xl text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+            <Sparkles className="h-3.5 w-3.5" />
+            Para restaurantes, bares y taquerías en México
+          </span>
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+            Divide la cuenta por mesa y cobra al instante con{' '}
             <span className="text-emerald-600">CoDi</span>
           </h1>
-          <p className="mt-3 text-base text-slate-600">
-            Sin esperar al mesero con la terminal, sin mandar capturas por WhatsApp y con{' '}
-            <strong className="text-slate-800">$0.00 de comisión</strong> directo al comercio.
+          <p className="mt-4 text-base text-slate-600 sm:text-lg">
+            Cada comensal escanea el QR de su mesa, elige exactamente lo que consumió y paga
+            directo a la cuenta de tu negocio con{' '}
+            <strong className="text-slate-900">$0.00 de comisión</strong>, sin apps y sin esperar la
+            terminal.
           </p>
+
+          {/* CTAs principales */}
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              href="/login"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-slate-800 sm:w-auto"
+            >
+              <Store className="h-4 w-4 text-emerald-400" />
+              Iniciar sesión o Registrar mi negocio
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+
+            <button
+              onClick={handleCreateDemo}
+              disabled={creatingDemo}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-6 py-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 sm:w-auto"
+            >
+              <Sparkles className="h-4 w-4" />
+              {creatingDemo ? 'Abriendo cuenta demo...' : 'Probar Demo Comensal ($0.01)'}
+            </button>
+          </div>
         </div>
 
-        {/* Grid principal */}
-        <div className="mt-8 grid gap-6 md:grid-cols-2">
-          {/* Tarjeta 1: Teclado de Taquería / Orden rápida */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-emerald-700">
-              <QrCode className="h-4 w-4" />
-              Soy comensal · Modo barra
+        {/* Cómo funciona */}
+        <div className="mt-14 grid gap-5 md:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <QrCode className="h-5 w-5" />
             </div>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">Ingresa tu número de orden</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Si el taquero o mesero te dio un código de 3 dígitos, escríbelo aquí:
+            <h2 className="mt-4 text-base font-extrabold text-slate-900">
+              1. Tu restaurante abre su panel
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Configura tu menú POS, escanea tickets impresos localmente sin APIs externas,
+              administra tus mesas e imprime tus QRs fijos o tu código de barra.
             </p>
-
-            <form onSubmit={handleLookup} className="mt-4">
-              <div className="flex h-14 items-center justify-center rounded-xl border-2 border-slate-200 bg-slate-50 text-3xl font-extrabold tracking-[0.35em] text-slate-900">
-                {code || <span className="text-base font-medium tracking-normal text-slate-400">Ej. 427</span>}
-              </div>
-
-              {lookupError && (
-                <p className="mt-2 text-center text-sm font-medium text-rose-600">{lookupError}</p>
-              )}
-
-              {/* Teclado numérico gigante para celular */}
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-                  <button
-                    key={digit}
-                    type="button"
-                    onClick={() => handleDigit(digit)}
-                    className="h-12 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-800 transition active:scale-95 hover:bg-slate-50"
-                  >
-                    {digit}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={handleBackspace}
-                  className="flex h-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition active:scale-95 hover:bg-slate-100"
-                  aria-label="Borrar"
-                >
-                  <Delete className="h-5 w-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDigit('0')}
-                  className="h-12 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-800 transition active:scale-95 hover:bg-slate-50"
-                >
-                  0
-                </button>
-                <button
-                  type="submit"
-                  disabled={!code || searching}
-                  className="flex h-12 items-center justify-center gap-1 rounded-xl bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40"
-                >
-                  {searching ? '...' : 'Entrar'}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            </form>
-          </section>
-
-          {/* Tarjeta 2: Demo instantánea + Acceso a Mesas */}
-          <div className="flex flex-col gap-6">
-            <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-600 to-teal-700 p-6 text-white shadow-sm">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
-                <Sparkles className="h-3.5 w-3.5" />
-                Prueba inmediata (Jurado y Demo)
-              </div>
-              <h2 className="mt-3 text-xl font-bold">Probar una cuenta de ejemplo</h2>
-              <p className="mt-1.5 text-sm text-emerald-50">
-                Abre al instante una mesa precargada con montos de prueba reales ($0.01 a $0.03 MXN)
-                para probar el flujo completo con CoDi en segundos.
-              </p>
-              <button
-                onClick={handleCreateDemo}
-                disabled={creatingDemo}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-emerald-700 shadow-sm transition hover:bg-emerald-50 disabled:opacity-60"
-              >
-                {creatingDemo ? 'Creando mesa demo...' : 'Crear mesa demo ahora'}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </section>
-
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-base font-bold text-slate-900">
-                Simulador de QRs fijos por mesa
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                En el restaurante cada mesa tiene pegado uno de estos enlaces permanentes:
-              </p>
-              <div className="mt-3 grid grid-cols-4 gap-2">
-                {['1', '2', '3', '4'].map((n) => (
-                  <Link
-                    key={n}
-                    href={`/m/los-carnales/${n}`}
-                    className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-center transition hover:border-emerald-400 hover:bg-emerald-50"
-                  >
-                    <span className="text-[11px] font-medium text-slate-500">Mesa</span>
-                    <span className="text-lg font-extrabold text-slate-900">{n}</span>
-                  </Link>
-                ))}
-              </div>
-              <Link
-                href="/mesero"
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
-              >
-                <ChefHat className="h-4 w-4" />
-                Ir al Panel de Negocios / Mesero (Login)
-              </Link>
-            </section>
           </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <Smartphone className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-base font-extrabold text-slate-900">
+              2. Comensales eligen sin registro
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Cada amigo selecciona sus platillos, divide platos al centro o aporta un monto y paga
+              por QR CoDi o notificación Push directo a su banco.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-base font-extrabold text-slate-900">
+              3. Conciliación y pagos mixtos
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600">
+              La mesa se actualiza en vivo vía Webhooks, soporta pagos mixtos (CoDi + efectivo) y
+              conecta la CLABE de cada comercio directo en Pey.
+            </p>
+          </div>
+        </div>
+
+        {/* Acceso demo visible para jurado */}
+        <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-xs">
+          <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+            Acceso rápido para Jurado · Panel de Restaurante Demo
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            Entra a <Link href="/login" className="font-bold text-slate-900 underline">Acceso Negocios</Link> con{' '}
+            <strong>demo@loscarnales.mx</strong> / <strong>SaldaDemo2026</strong> (Taquería Los
+            Carnales) o registra un restaurante nuevo en segundos.
+          </p>
         </div>
       </div>
     </main>
