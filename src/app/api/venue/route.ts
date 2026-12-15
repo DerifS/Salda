@@ -100,6 +100,73 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, status: statusRes.status });
     }
 
+    // 5. Agregar nueva mesa fija
+    if (action === 'add-table') {
+      const tableNumber = String(body.tableNumber ?? '').trim();
+      const label = String(body.label ?? '').trim() || `Mesa ${tableNumber}`;
+
+      if (!tableNumber || tableNumber.length > 12) {
+        return NextResponse.json(
+          { error: 'Ingresa un número o identificador corto de mesa (máx. 12 caracteres)' },
+          { status: 400 }
+        );
+      }
+
+      const { data: existing } = await supabase
+        .from('tables')
+        .select('id')
+        .eq('venue_id', venue.id)
+        .eq('table_number', tableNumber)
+        .maybeSingle();
+
+      if (existing) {
+        return NextResponse.json({ error: `Ya existe una mesa "${tableNumber}"` }, { status: 409 });
+      }
+
+      const { data: table, error: insErr } = await supabase
+        .from('tables')
+        .insert({
+          venue_id: venue.id,
+          table_number: tableNumber,
+          label,
+        })
+        .select()
+        .single();
+
+      if (insErr) {
+        return NextResponse.json({ error: 'No se pudo crear la mesa' }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, table });
+    }
+
+    // 6. Eliminar mesa (solo si no tiene cuenta abierta)
+    if (action === 'delete-table') {
+      const tableId = String(body.tableId ?? '').trim();
+      if (!tableId) {
+        return NextResponse.json({ error: 'Falta tableId' }, { status: 400 });
+      }
+
+      const { data: table } = await supabase
+        .from('tables')
+        .select('id, active_bill_id')
+        .eq('id', tableId)
+        .eq('venue_id', venue.id)
+        .single();
+
+      if (!table) {
+        return NextResponse.json({ error: 'Mesa no encontrada' }, { status: 404 });
+      }
+      if (table.active_bill_id) {
+        return NextResponse.json(
+          { error: 'No puedes eliminar una mesa con cuenta abierta; libérala primero' },
+          { status: 409 }
+        );
+      }
+
+      await supabase.from('tables').delete().eq('id', tableId);
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: 'Acción no válida' }, { status: 400 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Error en configuración';

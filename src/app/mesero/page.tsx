@@ -74,6 +74,9 @@ export default function MeseroPage() {
   const [entityType, setEntityType] = useState<'PERSON' | 'BUSINESS'>('PERSON');
   const [taxId, setTaxId] = useState('');
   const [savingBank, setSavingBank] = useState(false);
+  const [newTableNum, setNewTableNum] = useState('');
+  const [newTableLabel, setNewTableLabel] = useState('');
+  const [savingTable, setSavingTable] = useState(false);
 
   const venueName = venue?.name || 'Taquería El Güero';
 
@@ -360,6 +363,53 @@ export default function MeseroPage() {
     });
     if (res.ok) fetchDashboard();
   };
+
+  const handleAddTable = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!newTableNum.trim()) return;
+  setSavingTable(true);
+  try {
+    const res = await fetch('/api/venue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add-table',
+        pin: unlockedPin,
+        tableNumber: newTableNum.trim(),
+        label: newTableLabel.trim() || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || 'No se pudo agregar la mesa');
+      return;
+    }
+    setNewTableNum('');
+    setNewTableLabel('');
+    fetchDashboard();
+  } finally {
+    setSavingTable(false);
+  }
+};
+
+const handleDeleteTable = async (tableId: string, label: string) => {
+  if (!confirm(`¿Eliminar ${label}?`)) return;
+  const res = await fetch('/api/venue', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'delete-table',
+      pin: unlockedPin,
+      tableId,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || 'No se pudo eliminar');
+  } else {
+    fetchDashboard();
+  }
+};
 
   if (!unlockedPin) {
     return (
@@ -1005,7 +1055,8 @@ export default function MeseroPage() {
 
         {/* TAB 5: AJUSTES DEL LOCAL Y CUENTA BANCARIA CODI */}
         {tab === 'ajustes' && (
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-6">
+            <div className="grid gap-6 md:grid-cols-2">
             {/* Datos del restaurante y PIN */}
             <form
               onSubmit={handleUpdateVenueInfo}
@@ -1154,6 +1205,7 @@ export default function MeseroPage() {
                   {savingBank ? 'Conectando con Pey...' : 'Registrar CLABE en Pey'}
                 </button>
               </form>
+            </div>
             </div>
           </div>
         )}
