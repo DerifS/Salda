@@ -87,9 +87,10 @@ export default function MeseroPage() {
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === '1234') {
-      sessionStorage.setItem('salda_staff_pin', pinInput.trim());
-      setUnlockedPin(pinInput.trim());
+    const cleanPin = pinInput.trim();
+    if (cleanPin === '1234') {
+      sessionStorage.setItem('salda_staff_pin', cleanPin);
+      setUnlockedPin(cleanPin);
       setPinError('');
     } else {
       setPinError('PIN incorrecto (para la demo usa: 1234)');
@@ -224,13 +225,13 @@ export default function MeseroPage() {
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             placeholder="••••"
-            className="mt-4 w-full rounded-xl border border-slate-300 px-4 py-3 text-center text-2xl font-bold tracking-[0.4em] focus:border-emerald-500 focus:outline-none"
+            className="mt-4 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-2xl font-bold tracking-[0.4em] text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
           />
           {pinError && <p className="mt-2 text-center text-xs text-rose-600">{pinError}</p>}
 
           <button
             type="submit"
-            className="mt-4 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800"
+            className="mt-4 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800 cursor-pointer"
           >
             Entrar al panel
           </button>
