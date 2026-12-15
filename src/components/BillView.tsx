@@ -597,6 +597,19 @@ export default function BillView({ billId }: { billId: string }) {
             <div className="mt-3 divide-y divide-slate-100">
               {groupedAvailable.map((g) => {
                 const count = Math.min(selection[g.key] || 0, g.items.length);
+                const firstItem = g.items[0];
+                const hasLockedSibling = Boolean(
+                  firstItem.split_group_id &&
+                    items.some(
+                      (other) =>
+                        other.split_group_id === firstItem.split_group_id &&
+                        other.status !== 'AVAILABLE'
+                    )
+                );
+                const canSplitOrEdit =
+                  !bill.is_total_only &&
+                  (g.minCents >= 2 ||
+                    (!hasLockedSibling && Boolean(g.splitLabel) && g.items.length >= 2));
                 return (
                   <div key={g.key} className="flex items-center justify-between gap-2 py-3">
                     <div className="min-w-0 flex-1">
@@ -622,7 +635,7 @@ export default function BillView({ billId }: { billId: string }) {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      {!bill.is_total_only && g.minCents >= 2 && (
+                      {canSplitOrEdit && (
                         <button
                           type="button"
                           onClick={() => setSplitTargetItem(g.items[0])}
@@ -863,7 +876,7 @@ export default function BillView({ billId }: { billId: string }) {
               </button>
             </form>
 
-            {splitTargetItem.split_group_id && (
+            {splitTargetItem.split_group_id && !items.some((o) => o.split_group_id === splitTargetItem.split_group_id && o.status !== 'AVAILABLE') && (
               <button
                 type="button"
                 disabled={busyAction}
