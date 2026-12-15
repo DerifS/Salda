@@ -68,6 +68,10 @@ function LoginContent() {
         return;
       }
       // Guardar sesión persistente de mesero
+      // Cerrar cualquier sesión previa de Dueño antes de iniciar turno de Mesero
+      await supabasePublic.auth.signOut();
+
+      // Guardar sesión persistente de mesero
       localStorage.setItem(
         'salda_waiter_session',
         JSON.stringify({ venueSlug: slugClean, pin: pinClean, venueName: data.venueName })
