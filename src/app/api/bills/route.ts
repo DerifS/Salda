@@ -29,7 +29,6 @@ export async function POST(req: NextRequest) {
     let venue: { id: string; name: string } | null = null;
 
     if (isDemo) {
-      // Demo pública de 1 clic en la Landing usa Taquería Los Carnales
       const { data } = await supabase
         .from('venues')
         .select('id, name')
