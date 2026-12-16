@@ -91,17 +91,25 @@ export default function MeseroPage() {
   const venueSlug = venue?.slug || waiterSession?.venueSlug || 'los-carnales';
 
   const authHeaders = (tokenOverride?: string | null, waiterOverride?: WaiterSession | null) => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const tok = tokenOverride !== undefined ? tokenOverride : accessToken;
-    const ws = waiterOverride !== undefined ? waiterOverride : waiterSession;
-    if (tok) {
-      headers.Authorization = `Bearer ${tok}`;
-    } else if (ws) {
-      headers['x-venue-slug'] = ws.venueSlug;
-      headers['x-staff-pin'] = ws.pin;
-    }
-    return headers;
-  };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const tok = tokenOverride !== undefined ? tokenOverride : accessToken;
+  let ws = waiterOverride !== undefined ? waiterOverride : waiterSession;
+
+  if (!ws && typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem('salda_waiter_session');
+      if (raw) ws = JSON.parse(raw) as WaiterSession;
+    } catch {}
+  }
+
+  if (tok && !ws) {
+    headers.Authorization = `Bearer ${tok}`;
+  } else if (ws) {
+    headers['x-venue-slug'] = ws.venueSlug;
+    headers['x-staff-pin'] = ws.pin;
+  }
+  return headers;
+};
 
   const fetchDashboard = async (
     tokenOverride?: string | null,
@@ -177,11 +185,11 @@ export default function MeseroPage() {
   }, []);
 
   const handleLogout = async () => {
-    localStorage.removeItem('salda_waiter_session');
-    sessionStorage.removeItem('salda_staff_pin');
-    await supabasePublic.auth.signOut();
-    router.replace('/login');
-  };
+  localStorage.removeItem('salda_waiter_session');
+  sessionStorage.removeItem('salda_staff_pin');
+  await supabasePublic.auth.signOut();
+  window.location.href = '/login';
+};
 
   const adjustCart = (itemId: string, delta: number) => {
     setCart((prev) => {

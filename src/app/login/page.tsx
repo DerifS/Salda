@@ -76,7 +76,7 @@ function LoginContent() {
         'salda_waiter_session',
         JSON.stringify({ venueSlug: slugClean, pin: pinClean, venueName: data.venueName })
       );
-      router.push('/mesero');
+      window.location.href = '/mesero';
     } catch {
       setError('Error conectando con el servidor');
     } finally {
@@ -98,7 +98,7 @@ function LoginContent() {
         return;
       }
       localStorage.removeItem('salda_waiter_session');
-      router.push('/mesero');
+      window.location.href = '/mesero';
     } catch {
       setError('Error conectando con el servidor');
     } finally {
@@ -137,7 +137,7 @@ function LoginContent() {
         return;
       }
       localStorage.removeItem('salda_waiter_session');
-      router.push('/mesero');
+      window.location.href = '/mesero';
     } catch {
       setError('Error de conexión al registrar');
     } finally {
